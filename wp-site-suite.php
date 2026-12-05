@@ -39,12 +39,13 @@ require_once KNOKSPACK_INCLUDES_DIR . 'class-knokspack-rest.php';
 
 /**
  * Modules that are loaded. Each file instantiates its own class.
- * Files that are still empty stubs in modules/ (ads, cdn, crm, embed, growth,
+ * Files that are still empty stubs in modules/ (cdn, crm, embed, growth,
  * mobile, promotion, scan, social, video) are intentionally not listed.
  */
 function knokspack_modules() {
     return apply_filters('knokspack_modules', array(
         'security',
+        'ads',
         'performance',
         'performance-ai',
         'backup',
