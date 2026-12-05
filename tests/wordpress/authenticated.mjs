@@ -9,6 +9,7 @@ const transports = new Map([
     ['/wp-login.php', (options) => fetch('https://127.0.0.1:8092/wp-login.php', options)],
     ['/wp-admin/admin-ajax.php', (options) => fetch('https://127.0.0.1:8092/wp-admin/admin-ajax.php', options)],
     ['/wp-admin/admin.php?page=knokspack', (options) => fetch('https://127.0.0.1:8092/wp-admin/admin.php?page=knokspack', options)],
+    ['/wp-admin/tools.php?page=knokspack-database-inventory', (options) => fetch('https://127.0.0.1:8092/wp-admin/tools.php?page=knokspack-database-inventory', options)],
     ['/index.php?rest_route=/knokspack/v1/overview', (options) => fetch('https://127.0.0.1:8092/index.php?rest_route=/knokspack/v1/overview', options)],
     ['/index.php?rest_route=/knokspack/v1/ai/status', (options) => fetch('https://127.0.0.1:8092/index.php?rest_route=/knokspack/v1/ai/status', options)],
 ]);
@@ -70,6 +71,12 @@ class Session {
     }
 }
 
+function inputValue(html, name) {
+    const match = html.match(new RegExp(`<input[^>]*name="${name}"[^>]*value="([^"]*)"`, 'i'));
+    assert.ok(match, `Admin form must contain ${name}`);
+    return match[1];
+}
+
 const guest = new Session();
 await assert.rejects(() => guest.request('https://example.invalid/'), /Only explicitly allowed/);
 await assert.rejects(() => guest.request('//example.invalid/'), /Only explicitly allowed/);
@@ -121,6 +128,98 @@ assert.ok(Number.isInteger(created.data), 'Creation returns a database identity'
 const deleted = await (await admin.ajax('knokspack_delete_backup', { _ajax_nonce: administrator.backup, backup_id: String(created.data) })).json();
 assert.equal(deleted.success, true, 'Authorized admin can delete only the newly created fixture archive');
 assert.deepEqual((await admin.identity()).backup_ids, administrator.backup_ids, 'Create/delete leaves prior backup records intact');
+
+const inventoryPath = '/wp-admin/tools.php?page=knokspack-database-inventory';
+const inventoryResponse = await admin.request(inventoryPath);
+assert.equal(inventoryResponse.status, 200, 'Administrator can open the real database inventory screen');
+const inventoryHtml = await inventoryResponse.text();
+assert.match(inventoryHtml, /<h1>Knokspack Database Inventory<\/h1>/, 'Admin screen renders the Knokspack database inventory');
+assert.match(inventoryHtml, /<th scope="row">Spam comments<\/th>\s*<td>27<\/td>/, 'Inventory shows the actual synthetic WordPress spam count');
+
+const spamPreviewList = inputValue(inventoryHtml, 'knokspack_database_preview');
+const spamNonce = inputValue(inventoryHtml, '_wpnonce');
+const previewIds = spamPreviewList.split(',').map(Number);
+const spamFixture = administrator.spam_fixture;
+assert.equal(spamPreviewList, administrator.spam_preview_list, 'Real admin form nonce is bound to the fixture preview IDs');
+assert.equal(spamNonce, administrator.spam_nonce, 'Form nonce matches the current administrator session');
+assert.equal(previewIds.length, 25, 'Preview form is limited to 25 comments');
+assert.deepEqual(previewIds, spamFixture.preview_ids, 'Preview includes only the 25 oldest eligible synthetic comments');
+assert.equal(previewIds.includes(spamFixture.excluded_old_id), false, 'Older spam outside the 25-ID preview is excluded');
+assert.equal(previewIds.includes(spamFixture.recent_id), false, 'Recent spam is excluded from the preview');
+
+const beforeInvalidSubmissions = (await admin.identity()).spam_fixture.statuses;
+const tamperedList = `${spamPreviewList},${spamFixture.excluded_old_id}`;
+const tamperedResponse = await admin.request(inventoryPath, { form: {
+    knokspack_database_remove_spam: '1',
+    knokspack_database_preview: tamperedList,
+    knokspack_database_confirm: '1',
+    _wpnonce: spamNonce,
+} });
+assert.equal(tamperedResponse.status, 403, 'Changing preview IDs invalidates the real WordPress nonce');
+
+const invalidNonceResponse = await admin.request(inventoryPath, { form: {
+    knokspack_database_remove_spam: '1',
+    knokspack_database_preview: spamPreviewList,
+    knokspack_database_confirm: '1',
+    _wpnonce: 'invalid-fixture-nonce',
+} });
+assert.equal(invalidNonceResponse.status, 403, 'Invalid nonce rejects the otherwise unchanged preview');
+
+const oversizedResponse = await admin.request(inventoryPath, { form: {
+    knokspack_database_remove_spam: '1',
+    knokspack_database_preview: administrator.spam_oversized_list,
+    knokspack_database_confirm: '1',
+    _wpnonce: administrator.spam_oversized_nonce,
+} });
+assert.equal(oversizedResponse.status, 200, 'Oversized form submission is safely rejected by the admin screen');
+assert.doesNotMatch(await oversizedResponse.text(), /\d+ spam comments deleted\./, 'Oversized submission reports no deletion');
+
+const subscriberInventory = await subscriber.request(inventoryPath);
+assert.equal(subscriberInventory.status, 403, 'Subscriber cannot open the administrator-only inventory screen');
+const subscriberDeletion = await subscriber.request(inventoryPath, { form: {
+    knokspack_database_remove_spam: '1',
+    knokspack_database_preview: reader.spam_preview_list,
+    knokspack_database_confirm: '1',
+    _wpnonce: reader.spam_nonce,
+} });
+assert.equal(subscriberDeletion.status, 403, 'Subscriber with a valid user-bound nonce cannot submit the deletion action');
+assert.deepEqual((await admin.identity()).spam_fixture.statuses, beforeInvalidSubmissions, 'Tampered, oversized and unauthorized requests preserve every fixture comment');
+
+const approved = await (await admin.ajax('knokspack_integration_approve_spam_preview', {
+    _ajax_nonce: administrator.spam_fixture_nonce,
+    comment_id: String(spamFixture.approved_id),
+})).json();
+assert.equal(approved.success, true, 'A synthetic preview comment is approved after the preview has loaded');
+
+const deletionResponse = await admin.request(inventoryPath, { form: {
+    knokspack_database_remove_spam: '1',
+    knokspack_database_preview: spamPreviewList,
+    knokspack_database_confirm: '1',
+    _wpnonce: spamNonce,
+} });
+assert.equal(deletionResponse.status, 200, 'Administrator can submit the confirmed preview with its valid nonce');
+const deletionHtml = await deletionResponse.text();
+assert.match(deletionHtml, /24 spam comments deleted\./, 'Result reports exactly the 24 comments still eligible at submission time');
+
+const afterSpamDeletion = (await admin.identity()).spam_fixture;
+assert.equal(afterSpamDeletion.statuses[String(spamFixture.approved_id)], '1', 'Comment approved after preview is preserved');
+assert.equal(afterSpamDeletion.statuses[String(spamFixture.excluded_old_id)], 'spam', 'Old spam outside preview is preserved');
+assert.equal(afterSpamDeletion.statuses[String(spamFixture.recent_id)], 'spam', 'Recent spam is preserved');
+for (const id of previewIds) {
+    if (id !== spamFixture.approved_id) {
+        assert.equal(afterSpamDeletion.statuses[String(id)], null, 'Every remaining confirmed preview comment is deleted');
+    }
+}
+
+const repeatedDeletionResponse = await admin.request(inventoryPath, { form: {
+    knokspack_database_remove_spam: '1',
+    knokspack_database_preview: spamPreviewList,
+    knokspack_database_confirm: '1',
+    _wpnonce: spamNonce,
+} });
+assert.equal(repeatedDeletionResponse.status, 200, 'A repeated stale preview submission is handled safely');
+assert.match(await repeatedDeletionResponse.text(), /0 spam comments deleted\./, 'Repeated submission reports zero additional deletions');
+assert.equal((await admin.identity()).spam_fixture.statuses[String(spamFixture.excluded_old_id)], 'spam', 'Repeated stale submission cannot delete an eligible comment outside the original preview');
 
 const statsDenied = await (await subscriber.ajax('knokspack_get_stats', { _ajax_nonce: reader.stats })).json();
 assert.equal(statsDenied.success, false, 'Subscriber cannot read admin analytics');

@@ -8,8 +8,10 @@ Cron and external WordPress HTTP requests are disabled. All users, content, anal
 
 ## Coverage
 
-- Install/activate the packaged plugin and confirm all nine module files load.
+- Install/activate the packaged plugin and confirm all twelve registered module files load.
 - Confirm core and analytics tables exist; refresh schema versions without losing an existing fixture option.
+- Verify the administrator database inventory against actual WordPress tables and synthetic comments.
+- Submit the real preview form with its WordPress nonce; verify the server-side 25-ID cap, preview binding, invalid-nonce and role denial, preservation of a newly approved comment and recent/out-of-preview spam, exact deletion counts, and safe repeated submission of a stale preview.
 - Exercise WordPress REST permissions as guest, subscriber and administrator.
 - Verify restore remains disabled before destructive work.
 - Create an actual database backup, reopen its ZIP with consistency checking, and inspect exported SQL/manifest against the synthetic database and record.

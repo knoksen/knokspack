@@ -13,7 +13,7 @@ function knokspack_integration_check($condition, $description) {
     WP_CLI::log('PASS: ' . $description);
 }
 global $wpdb;
-knokspack_integration_check(count(knokspack_modules()) === 9, 'nine default modules registered');
+knokspack_integration_check(count(knokspack_modules()) === 12, 'twelve default modules registered');
 foreach (knokspack_modules() as $module) {
     knokspack_integration_check(in_array(realpath(KNOKSPACK_MODULES_DIR . $module . '.php'), get_included_files(), true), 'module loaded: ' . $module);
 }
@@ -26,6 +26,70 @@ add_option('knokspack_integration_marker', 'synthetic-only');
 update_option('knokspack_db_version', '0');
 knokspack()->init();
 knokspack_integration_check(get_option('knokspack_db_version') === KNOKSPACK_DB_VERSION && get_option('knokspack_integration_marker') === 'synthetic-only', 'schema refresh preserves existing option');
+
+$spam_post_id = wp_insert_post(array(
+    'post_title' => 'Knokspack synthetic spam fixture',
+    'post_status' => 'private',
+    'comment_status' => 'open',
+), true);
+if (is_wp_error($spam_post_id)) {
+    throw new RuntimeException('Could not create the synthetic spam fixture post');
+}
+
+$old_spam_ids = array();
+$now = time();
+for ($index = 0; $index < 26; ++$index) {
+    $date = gmdate('Y-m-d H:i:s', $now - (60 - $index) * DAY_IN_SECONDS);
+    $comment_id = wp_insert_comment(array(
+        'comment_post_ID' => $spam_post_id,
+        'comment_author' => 'Synthetic spam fixture',
+        'comment_author_email' => 'spam-fixture@example.invalid',
+        'comment_content' => 'Synthetic old spam fixture ' . $index,
+        'comment_type' => 'comment',
+        'comment_date' => $date,
+        'comment_date_gmt' => $date,
+        'comment_approved' => 'spam',
+    ));
+    if (!$comment_id) {
+        throw new RuntimeException('Could not create a synthetic old spam comment');
+    }
+    $old_spam_ids[] = (int) $comment_id;
+}
+
+$recent_date = gmdate('Y-m-d H:i:s', $now - 10 * DAY_IN_SECONDS);
+$recent_spam_id = wp_insert_comment(array(
+    'comment_post_ID' => $spam_post_id,
+    'comment_author' => 'Synthetic spam fixture',
+    'comment_author_email' => 'spam-fixture@example.invalid',
+    'comment_content' => 'Synthetic recent spam fixture',
+    'comment_type' => 'comment',
+    'comment_date' => $recent_date,
+    'comment_date_gmt' => $recent_date,
+    'comment_approved' => 'spam',
+));
+if (!$recent_spam_id) {
+    throw new RuntimeException('Could not create the synthetic recent spam comment');
+}
+
+$spam_fixture = array(
+    'old_ids' => $old_spam_ids,
+    'preview_ids' => array_slice($old_spam_ids, 0, 25),
+    'approved_id' => $old_spam_ids[0],
+    'excluded_old_id' => $old_spam_ids[25],
+    'recent_id' => (int) $recent_spam_id,
+);
+if (add_option('knokspack_integration_spam_fixture', $spam_fixture, '', 'no') === false) {
+    throw new RuntimeException('Could not register the synthetic spam fixture');
+}
+
+$admin = get_user_by('login', 'integration_admin');
+wp_set_current_user($admin->ID);
+wp_cache_delete('comments-0', 'counts');
+$snapshot = knokspack_database_snapshot();
+knokspack_integration_check(is_wp_error($snapshot) === false && $snapshot['spam_comments'] === 27, 'database inventory counts synthetic spam in the WordPress schema');
+$preview = array_map('intval', knokspack_database_spam_candidates());
+knokspack_integration_check($preview === $spam_fixture['preview_ids'], 'spam preview selects only the 25 oldest eligible fixture comments');
+wp_set_current_user(0);
 
 wp_set_current_user(0);
 $request = new WP_REST_Request('GET', '/knokspack/v1/overview');
