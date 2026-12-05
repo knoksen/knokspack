@@ -46,6 +46,7 @@ function knokspack_modules() {
     return apply_filters('knokspack_modules', array(
         'security',
         'performance',
+        'performance-ai',
         'backup',
         'stats',
         'marketing',
