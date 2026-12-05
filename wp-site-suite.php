@@ -48,6 +48,7 @@ function knokspack_modules() {
         'ads',
         'performance',
         'performance-ai',
+        'database-inventory',
         'backup',
         'stats',
         'marketing',
