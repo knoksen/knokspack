@@ -45,20 +45,30 @@ function knokspack_database_spam_candidates(): array {
     ]);
 }
 
-function knokspack_database_remove_spam(array $preview): int {
+/**
+ * @return array{deleted: int, failed: int}
+ */
+function knokspack_database_remove_spam(array $preview): array {
+    $result = ['deleted' => 0, 'failed' => 0];
     if (!current_user_can('manage_options')) {
-        return 0;
+        return $result;
     }
-    $eligible = array_intersect(knokspack_database_spam_candidates(), $preview);
-    $count = 0;
+
+    $preview_ids = array_values(array_unique(array_filter(array_map('absint', $preview))));
+    $eligible = array_slice(array_intersect(knokspack_database_spam_candidates(), $preview_ids), 0, 25);
     foreach ($eligible as $id) {
         clean_comment_cache($id);
         $comment = get_comment($id);
-        if ($comment && $comment->comment_approved === 'spam' && wp_delete_comment($id, true)) {
-            ++$count;
+        if (!$comment || $comment->comment_approved !== 'spam') {
+            continue;
+        }
+        if (wp_delete_comment($id, true)) {
+            ++$result['deleted'];
+        } else {
+            ++$result['failed'];
         }
     }
-    return $count;
+    return $result;
 }
 
 add_action('admin_menu', static function (): void {
@@ -113,7 +123,11 @@ function knokspack_database_inventory_screen(): void {
       <?php endif; ?>
       <h2>Old spam comments</h2>
       <?php if ($removed !== null) : ?>
-        <div class="notice notice-info"><p><?php echo esc_html(sprintf('%d spam comments deleted.', $removed)); ?></p></div>
+        <?php if ($removed['failed'] > 0) : ?>
+          <div class="notice notice-warning"><p><?php echo esc_html(sprintf('%d spam comments deleted; %d could not be deleted.', $removed['deleted'], $removed['failed'])); ?></p></div>
+        <?php else : ?>
+          <div class="notice notice-info"><p><?php echo esc_html(sprintf('%d spam comments deleted.', $removed['deleted'])); ?></p></div>
+        <?php endif; ?>
       <?php endif; ?>
       <p><?php echo esc_html(sprintf('This batch contains %d spam comments older than 30 days.', count($preview))); ?></p>
       <?php if ($preview) : ?>

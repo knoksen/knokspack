@@ -39,6 +39,7 @@ class Knokspack_Test_Json_Response extends RuntimeException {
 
 class Knokspack_Test_Wpdb {
     public $prefix = 'wp_';
+    public $options = 'wp_options';
     public $last_error = '';
     public $inserts = array();
     public $insert_id = 0;
@@ -59,6 +60,7 @@ class Knokspack_Test_Wpdb {
     }
 
     public function get_results($sql, $format = null) { return array(); }
+    public function get_row($sql, $format = null) { return (object) array('option_count' => 0, 'byte_count' => 0); }
     public function prepare($sql, ...$args) { return $sql; }
 }
 
@@ -172,7 +174,7 @@ if ((function_exists('is_preview') === false)) {
 
 if ((function_exists('current_user_can') === false)) {
     function current_user_can($capability) {
-        return false;
+        return $GLOBALS['knokspack_test_user_capabilities'][$capability] ?? false;
     }
 }
 
@@ -240,6 +242,7 @@ if ((function_exists('__') === false)) {
 
 require_once ABSPATH . 'modules/stats.php';
 require_once ABSPATH . 'modules/backup.php';
+require_once ABSPATH . 'modules/database-inventory.php';
 
 if (defined('ARRAY_A') === false) define('ARRAY_A', 'ARRAY_A');
 if (defined('ARRAY_N') === false) define('ARRAY_N', 'ARRAY_N');
