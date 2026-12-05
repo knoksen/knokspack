@@ -34,6 +34,33 @@ function knokspack_database_snapshot() {
     ];
 }
 
+function knokspack_database_spam_candidates(): array {
+    return get_comments([
+        'status' => 'spam',
+        'type' => 'comment',
+        'fields' => 'ids',
+        'number' => 25,
+        'orderby' => ['comment_date_gmt' => 'ASC', 'comment_ID' => 'ASC'],
+        'date_query' => [['column' => 'comment_date_gmt', 'before' => gmdate('Y-m-d H:i:s', time() - 30 * DAY_IN_SECONDS)]],
+    ]);
+}
+
+function knokspack_database_remove_spam(array $preview): int {
+    if (!current_user_can('manage_options')) {
+        return 0;
+    }
+    $eligible = array_intersect(knokspack_database_spam_candidates(), $preview);
+    $count = 0;
+    foreach ($eligible as $id) {
+        clean_comment_cache($id);
+        $comment = get_comment($id);
+        if ($comment && $comment->comment_approved === 'spam' && wp_delete_comment($id, true)) {
+            ++$count;
+        }
+    }
+    return $count;
+}
+
 add_action('admin_menu', static function (): void {
     add_management_page('Knokspack Database Inventory', 'Knokspack Database Inventory', 'manage_options',
         'knokspack-database-inventory', 'knokspack_database_inventory_screen');
@@ -44,6 +71,18 @@ function knokspack_database_inventory_screen(): void {
         wp_die(esc_html__('You do not have permission to access this page.'));
     }
 
+    $removed = null;
+    if (isset($_POST['knokspack_database_remove_spam'])) {
+        $posted = $_POST['knokspack_database_preview'] ?? '';
+        $list = is_string($posted) ? wp_unslash($posted) : '';
+        check_admin_referer('knokspack_spam_' . $list);
+        if (($_POST['knokspack_database_confirm'] ?? '') === '1'
+            && preg_match('/^\d+(?:,\d+){0,24}$/D', $list)) {
+            $removed = knokspack_database_remove_spam(array_map('absint', explode(',', $list)));
+        }
+    }
+    $preview = knokspack_database_spam_candidates();
+    $preview_list = implode(',', $preview);
     $snapshot = knokspack_database_snapshot();
     $labels = [
         'revisions' => 'Post and page revisions',
@@ -71,6 +110,19 @@ function knokspack_database_inventory_screen(): void {
           <?php endforeach; ?>
           </tbody>
         </table>
+      <?php endif; ?>
+      <h2>Old spam comments</h2>
+      <?php if ($removed !== null) : ?>
+        <div class="notice notice-info"><p><?php echo esc_html(sprintf('%d spam comments deleted.', $removed)); ?></p></div>
+      <?php endif; ?>
+      <p><?php echo esc_html(sprintf('This batch contains %d spam comments older than 30 days.', count($preview))); ?></p>
+      <?php if ($preview) : ?>
+        <form method="post">
+          <?php wp_nonce_field('knokspack_spam_' . $preview_list); ?>
+          <input type="hidden" name="knokspack_database_preview" value="<?php echo esc_attr($preview_list); ?>">
+          <label><input type="checkbox" name="knokspack_database_confirm" value="1" required> Permanently delete the spam comments in this batch.</label>
+          <?php submit_button('Delete confirmed spam batch', 'secondary', 'knokspack_database_remove_spam'); ?>
+        </form>
       <?php endif; ?>
     </div>
     <?php
