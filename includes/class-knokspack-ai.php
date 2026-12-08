@@ -189,20 +189,22 @@ class Knokspack_AI {
     private function post($url, $headers, $body) {
         $response = wp_remote_post($url, array(
             'timeout' => 90,
+            'redirection' => 0,
+            'sslverify' => true,
+            'limit_response_size' => 16777216,
             'headers' => array_merge(array('Content-Type' => 'application/json'), $headers),
             'body'    => wp_json_encode($body),
         ));
         if (is_wp_error($response)) {
-            return new WP_Error('knokspack_ai_network', $response->get_error_message(), array('status' => 502));
+            return new WP_Error('knokspack_ai_network', __('Unable to connect to the AI service.', 'knokspack'), array('status' => 502));
         }
         $code = (int) wp_remote_retrieve_response_code($response);
         $json = json_decode((string) wp_remote_retrieve_body($response), true);
         if ($code < 200 || $code >= 300) {
-            $message = is_array($json) ? ($json['error']['message'] ?? '') : '';
             return new WP_Error(
                 'knokspack_ai_upstream',
-                /* translators: 1: HTTP status, 2: provider message */
-                sprintf(__('The AI service answered %1$d. %2$s', 'knokspack'), $code, $message),
+                /* translators: %d: HTTP status */
+                sprintf(__('The AI service answered with HTTP status %d.', 'knokspack'), $code),
                 array('status' => 502)
             );
         }

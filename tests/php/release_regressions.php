@@ -29,7 +29,16 @@ function get_post($id) { return (object) ['post_status' => 'publish', 'post_cont
 function get_the_title($id) { return 'Fixture title'; }
 function get_permalink($id) { return 'https://example.invalid/post'; }
 function wp_trim_words($text, $count) { return $text; }
-function wp_remote_post(...$args) { throw new RuntimeException('Unexpected external request'); }
+function wp_remote_post(...$args) {
+    if (!array_key_exists('test_ai_response', $GLOBALS)) {
+        throw new RuntimeException('Unexpected external request');
+    }
+    $GLOBALS['test_ai_request'] = $args;
+    return $GLOBALS['test_ai_response'];
+}
+function wp_json_encode($value) { return json_encode($value); }
+function wp_remote_retrieve_response_code($response) { return $response['response']['code']; }
+function wp_remote_retrieve_body($response) { return $response['body']; }
 function is_wp_error($value) { return $value instanceof WP_Error; }
 function add_menu_page(...$args) { $GLOBALS['test_menus'][] = $args; }
 function knokspack_render_ai_page() {}
@@ -196,5 +205,40 @@ run_case('legacy template route denies non-administrators', function () {
     try { (new Knokspack_Menu())->render_dashboard(); }
     catch (RuntimeException $error) { $denied = true; }
     check($denied, 'legacy route bypassed authorization');
+});
+require dirname(__DIR__, 2) . '/includes/class-knokspack-ai.php';
+
+run_case('AI HTTP transport bounds and valid response', function () {
+    $GLOBALS['test_ai_response'] = ['response' => ['code' => 200], 'body' => '{"ok":true}'];
+    try {
+        $method = new ReflectionMethod(Knokspack_AI::class, 'post');
+        $result = $method->invoke(new Knokspack_AI(), 'https://example.invalid/v1', ['Authorization' => 'Bearer fixture'], ['prompt' => 'fixture']);
+        $args = $GLOBALS['test_ai_request'][1];
+        check($result === ['ok' => true], 'valid reply changed');
+        check($args['redirection'] === 0, 'redirects enabled');
+        check($args['sslverify'] === true, 'TLS verification disabled');
+        check($args['limit_response_size'] === 16777216, 'response limit missing');
+        check($args['headers']['Authorization'] === 'Bearer fixture', 'provider authentication lost');
+    } finally {
+        unset($GLOBALS['test_ai_response'], $GLOBALS['test_ai_request']);
+    }
+});
+run_case('AI upstream and network errors redact provider details', function () {
+    $method = new ReflectionMethod(Knokspack_AI::class, 'post');
+    try {
+        foreach ([
+            ['response' => ['code' => 302], 'body' => '{"error":{"message":"fixture-private"}}'],
+            ['response' => ['code' => 401], 'body' => '{"error":{"message":"fixture-private"}}'],
+            new WP_Error('network', 'fixture-private'),
+            ['response' => ['code' => 200], 'body' => 'fixture-private'],
+        ] as $response) {
+            $GLOBALS['test_ai_response'] = $response;
+            $result = $method->invoke(new Knokspack_AI(), 'https://example.invalid/v1', [], []);
+            check($result instanceof WP_Error, 'failure not surfaced');
+            check(!str_contains($result->message, 'fixture-private'), 'private upstream details leaked');
+        }
+    } finally {
+        unset($GLOBALS['test_ai_response'], $GLOBALS['test_ai_request']);
+    }
 });
 echo "$checks regression cases passed.\n";
