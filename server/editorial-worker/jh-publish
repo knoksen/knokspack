@@ -1,0 +1,7 @@
+#!/bin/sh
+set -eu
+umask 077
+set -a
+. /etc/jh-publisher.env
+set +a
+exec /usr/bin/python3 -I /opt/jh-publisher/publish.py
