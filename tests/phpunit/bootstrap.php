@@ -243,6 +243,7 @@ if ((function_exists('__') === false)) {
 require_once ABSPATH . 'modules/stats.php';
 require_once ABSPATH . 'modules/backup.php';
 require_once ABSPATH . 'modules/database-inventory.php';
+require_once ABSPATH . 'modules/redirects.php';
 
 if (defined('ARRAY_A') === false) define('ARRAY_A', 'ARRAY_A');
 if (defined('ARRAY_N') === false) define('ARRAY_N', 'ARRAY_N');
