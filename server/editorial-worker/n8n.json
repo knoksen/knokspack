@@ -1,0 +1,73 @@
+{
+  "name": "Jarlhalla Editorial",
+  "active": false,
+  "nodes": [
+    {
+      "name": "Manual",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {},
+      "id": "trigger"
+    },
+    {
+      "name": "Editorial worker",
+      "type": "n8n-nodes-base.ssh",
+      "typeVersion": 1,
+      "position": [
+        300,
+        0
+      ],
+      "id": "worker",
+      "parameters": {
+        "authentication": "privateKey",
+        "resource": "command",
+        "operation": "execute",
+        "command": "/usr/local/bin/jh-publish"
+      }
+    },
+    {
+      "name": "Check result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        600,
+        0
+      ],
+      "id": "check",
+      "parameters": {
+        "jsCode": "const r=$input.first().json; if(r.code!==0) throw new Error('Check editorial worker log'); return [{json:{ok:true,summary:r.stdout}}];"
+      }
+    }
+  ],
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "connections": {
+    "Manual": {
+      "main": [
+        [
+          {
+            "node": "Editorial worker",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Editorial worker": {
+      "main": [
+        [
+          {
+            "node": "Check result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}
