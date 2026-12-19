@@ -1,0 +1,11 @@
+# Jarlhalla Publisher 0.3
+
+Kjør `python3 scan.py /var/lib/jh-review` med NOTION_TOKEN fra hemmelighetslageret på en egen lesekonto. Bruk en privat katalog adskilt fra WordPress-køen. Ingen WordPress-tilgang kreves. Kjør skanningen før redaksjonell kontroll. Forrige arbeidsflyt i n8n er uendret.
+
+Skanneren leser direkte undersider i redaksjonskalenderen, hopper over PUBLISHED og behandler DRAFT, Awaiting approval og Approved med formatet i IMPORT.md. Den deler Jarlhalla Live News etter H2 (domene · QUEUED eller PUBLISHED) og H3 (sak). Bare hoveddomenet, games og research støttes. Saker flyttes aldri mellom domener. Ukjente sider telles separat. Sider med ugyldig format eller lesefeil registreres i issues. Fritekst på selve kalendersiden inngår ikke.
+
+- review.json er privat. Innholdet er ukontrollert redaksjonelt materiale. Bruk kun som grunnlag for gjennomgang. Ingen sak sendes automatisk til WordPress.
+- scan-status.json inneholder bare tidspunkt, tilstand og antall for en fremtidig Gateway-leser. ok betyr fullført skanning av støttede sider. partial, empty og failed gir feilkode. Ved failed kan forrige review.json ligge igjen. Sjekk tidspunktet før bruk. Ingen Gateway-rute er aktivert.
+- possible_duplicate markerer samsvar i tittel eller delt kildelenke i én skanning. source_review betyr færre enn to ulike HTTPS-lenker. editor_review krever fortsatt faktasjekk. published_label viser kun Notions merking. Ingen av disse resultatene dokumenterer offentlig publisering.
+
+Validering 19.12.2026 med konverterte Notion-utdrag fra 17.–19. desember: 18 saker, 1 merket publisert, 14 til kildekontroll og 3 til redaksjonell gjennomgang. Utdragene er ikke inkludert. Direkte REST-kjøring med tjenestekonto gjenstår. Se README.md og IMPORT.md for tidligere moduler.
