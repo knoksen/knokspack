@@ -53,6 +53,7 @@ function knokspack_modules() {
         'stats',
         'marketing',
         'search',
+        'redirects',
         'blocks',
         'design',
         'admin/stats-admin',
