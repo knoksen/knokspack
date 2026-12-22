@@ -80,7 +80,7 @@ class Knokspack_AI {
             return new WP_Error('knokspack_ai_long', __('The prompt is too long.', 'knokspack'), array('status' => 413));
         }
         if (!self::is_configured()) {
-            return new WP_Error('knokspack_ai_setup', __('AI is not set up yet. Add an API key under Knokspack → Settings.', 'knokspack'), array('status' => 412));
+            return new WP_Error('knokspack_ai_setup', __('AI is not set up yet. Check the provider, base URL and required API key under Knokspack → Settings.', 'knokspack'), array('status' => 412));
         }
         return $prompt;
     }

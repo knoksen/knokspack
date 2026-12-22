@@ -58,6 +58,15 @@ class Knokspack_REST {
             }
         }
 
+        // The configured module list is not proof that a module was loaded.
+        $security = $GLOBALS['knokspack_security'] ?? null;
+        $security_active = $security instanceof Knokspack_Security;
+        $modules = knokspack_modules();
+        // A partially upgraded install may still have the older security class.
+        $security_flags = $security_active && is_callable(array($security, 'runtime_status'))
+            ? $security->runtime_status()
+            : array();
+
         $scan = (array) get_option('knokspack_last_scan_results', array());
         $scan_time = (int) get_option('knokspack_last_scan_time', 0);
 
@@ -76,6 +85,13 @@ class Knokspack_REST {
         return array(
             'stats'    => array('views30' => $views, 'visitors30' => $visitors),
             'security' => array(
+                'active' => $security_active,
+                'moduleListed' => in_array('security', $modules, true),
+                'fileReadable' => is_readable(KNOKSPACK_MODULES_DIR . 'security.php'),
+                'classLoaded' => class_exists('Knokspack_Security', false),
+                'firewallEnabled' => $security_flags['firewallEnabled'] ?? null,
+                'bruteForceEnabled' => $security_flags['bruteForceEnabled'] ?? null,
+                'activityLogEnabled' => $security_flags['activityLogEnabled'] ?? null,
                 'blockedIps' => $blocked,
                 'lastScan'   => $scan_time ? gmdate('c', $scan_time) : null,
                 'malware'    => count((array) ($scan['malware'] ?? array())),
@@ -86,8 +102,11 @@ class Knokspack_REST {
                 $row['details'] = json_decode((string) $row['details'], true);
                 return $row;
             }, $activity),
-            'ai'       => array('configured' => Knokspack_AI::is_configured()),
-            'modules'  => knokspack_modules(),
+            'ai'       => array(
+                'configured' => Knokspack_AI::is_configured(),
+                'provider' => Knokspack_AI::settings()['provider'],
+            ),
+            'modules'  => $modules,
         );
     }
 

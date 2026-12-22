@@ -4,6 +4,37 @@
 // The global type lives in types/analytics.d.ts.
 export type KnokspackData = Window['knokspackData'];
 
+/** Runtime-only status; booleans are null when the backend cannot verify them. */
+export type SecurityOverview = {
+    active?: boolean;
+    moduleListed?: boolean;
+    fileReadable?: boolean;
+    classLoaded?: boolean;
+    firewallEnabled?: boolean | null;
+    bruteForceEnabled?: boolean | null;
+    activityLogEnabled?: boolean | null;
+    blockedIps: number;
+    lastScan: string | null;
+    malware: number;
+    changed: number;
+};
+
+export type Overview = {
+    stats: { views30: number; visitors30: number };
+    security: SecurityOverview;
+    backups: { type: string; size: number; status: string; created_at: string }[];
+    activity: { action: string; details: Record<string, string> | null; created_at: string }[];
+    ai: { configured: boolean; provider?: string };
+};
+
+export function scanStatus(security: SecurityOverview): string {
+    if (security.active === false) return 'Module inactive';
+    if (security.active !== true) return 'Status unknown';
+    if (!security.lastScan) return 'Not scanned';
+    if (security.malware > 0) return `${security.malware} signature hit(s)`;
+    return 'No signature hits';
+}
+
 export function wpData(): KnokspackData | undefined {
     return typeof window !== 'undefined' ? window.knokspackData : undefined;
 }

@@ -26,6 +26,15 @@ class Knokspack_Security {
         add_action('wp_ajax_knokspack_unblock_ip', array($this, 'ajax_unblock_ip'));
     }
 
+    /** Report only effective flags; no IPs, rules, credentials or request data. */
+    public function runtime_status() {
+        return array(
+            'firewallEnabled'   => !empty($this->options['firewall_enabled']),
+            'bruteForceEnabled' => !empty($this->options['brute_force_protection']),
+            'activityLogEnabled' => !isset($this->options['activity_log_enabled']) || !empty($this->options['activity_log_enabled']),
+        );
+    }
+
     public function init_security() {
         if ($this->options['firewall_enabled']) {
             $this->check_firewall_rules();

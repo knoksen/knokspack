@@ -13,7 +13,7 @@ function knokspack_integration_check($condition, $description) {
     WP_CLI::log('PASS: ' . $description);
 }
 global $wpdb;
-knokspack_integration_check(count(knokspack_modules()) === 12, 'twelve default modules registered');
+knokspack_integration_check(count(knokspack_modules()) === 13, 'thirteen default modules registered');
 foreach (knokspack_modules() as $module) {
     knokspack_integration_check(in_array(realpath(KNOKSPACK_MODULES_DIR . $module . '.php'), get_included_files(), true), 'module loaded: ' . $module);
 }
@@ -100,7 +100,26 @@ wp_set_current_user($subscriber);
 knokspack_integration_check(rest_do_request($request)->get_status() === 403, 'subscriber cannot read admin overview');
 $admin = get_user_by('login', 'integration_admin');
 wp_set_current_user($admin->ID);
-knokspack_integration_check(rest_do_request($request)->get_status() === 200, 'administrator can read admin overview');
+$overview_response = rest_do_request($request);
+knokspack_integration_check($overview_response->get_status() === 200, 'administrator can read admin overview');
+$security_status = $overview_response->get_data()['security'];
+knokspack_integration_check($security_status['active'] === true && $security_status['moduleListed'] === true
+    && $security_status['fileReadable'] === true && $security_status['classLoaded'] === true, 'overview verifies module registry, file, class and instance');
+foreach (array('firewallEnabled', 'bruteForceEnabled', 'activityLogEnabled') as $flag) {
+    knokspack_integration_check(is_bool($security_status[$flag]) === true, 'overview reports effective security flag: ' . $flag);
+}
+// Simulate an absent module without modifying the installation or invoking a scan.
+$security_instance = $GLOBALS['knokspack_security'];
+try {
+    unset($GLOBALS['knokspack_security']);
+    $missing = rest_do_request($request)->get_data()['security'];
+    knokspack_integration_check($missing['active'] === false && $missing['classLoaded'] === true && $missing['firewallEnabled'] === null
+        && $missing['bruteForceEnabled'] === null && $missing['activityLogEnabled'] === null, 'overview never substitutes configured flags for missing runtime module');
+    $scan_error = rest_do_request(new WP_REST_Request('POST', '/knokspack/v1/scan'));
+    knokspack_integration_check($scan_error->get_status() === 400, 'scan fails closed without initialized security module');
+} finally {
+    $GLOBALS['knokspack_security'] = $security_instance;
+}
 wp_set_current_user(0);
 
 $backup = $GLOBALS['knokspack_backup'];

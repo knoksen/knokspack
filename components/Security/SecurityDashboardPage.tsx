@@ -1,113 +1,122 @@
-
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import Button from '../Button';
 import { FirewallIcon, LoginIcon, ActivityLogIcon, ScanIcon, Cog6ToothIcon } from '../../constants';
+import { apiFetch, wpData, scanStatus, type Overview } from '../../services/wpApi';
 
-interface SecurityCardProps {
+type Card = {
     icon: React.ReactNode;
     title: string;
     statusText: string;
     statusColor: 'green' | 'yellow' | 'red';
     description: string;
-    buttonText: string;
-    link: string;
-}
-
-const StatusIndicator: React.FC<{ color: 'green' | 'yellow' | 'red' }> = ({ color }) => {
-    const colorClasses = {
-        green: 'bg-green-500',
-        yellow: 'bg-yellow-500',
-        red: 'bg-red-500',
-    };
-    return <span className={`w-3 h-3 rounded-full ${colorClasses[color]}`}></span>;
+    buttonText?: string;
+    link?: string;
 };
 
-const SecurityCard: React.FC<SecurityCardProps> = ({ icon, title, statusText, statusColor, description, buttonText, link }) => (
-    <div className="bg-white p-6 rounded-lg shadow-md hover:shadow-xl transition-shadow duration-300 flex flex-col">
-        <div className="flex items-center justify-between mb-4">
-            <div className="flex items-center gap-3">
-                <div className="text-knokspack-primary">{icon}</div>
-                <h3 className="text-lg font-semibold text-knokspack-dark">{title}</h3>
+const SecurityCard: React.FC<Card> = ({ icon, title, statusText, statusColor, description, buttonText, link }) => {
+    const color = { green: 'bg-green-500', yellow: 'bg-yellow-500', red: 'bg-red-500' }[statusColor];
+    return (
+        <section className="bg-white p-6 rounded-lg shadow-md flex flex-col">
+            <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+                <div className="flex items-center gap-3">
+                    <div className="text-knokspack-primary" aria-hidden="true">{icon}</div>
+                    <h2 className="text-lg font-semibold text-knokspack-dark">{title}</h2>
+                </div>
+                <div className="flex items-center gap-2 text-sm">
+                    <span aria-hidden="true" className={`w-3 h-3 rounded-full ${color}`} />
+                    <span className="font-medium text-gray-700">{statusText}</span>
+                </div>
             </div>
-            <div className="flex items-center gap-2 text-sm">
-                <StatusIndicator color={statusColor} />
-                <span className={`font-medium text-gray-600`}>{statusText}</span>
-            </div>
-        </div>
-        <p className="text-base text-knokspack-gray flex-grow">{description}</p>
-        <div className="mt-6">
-            <Button href={link} variant="secondary" fullWidth>
-                {buttonText}
-            </Button>
-        </div>
-    </div>
-);
+            <p className="text-base text-knokspack-gray flex-grow">{description}</p>
+            {link && buttonText && <div className="mt-6"><Button href={link} variant="secondary" fullWidth>{buttonText}</Button></div>}
+        </section>
+    );
+};
 
 const SecurityDashboardPage: React.FC = () => {
-    
-    const securityModules = [
+    const [overview, setOverview] = useState<Overview | null>(null);
+    const [error, setError] = useState('');
+    const settings = wpData()?.settingsUrl;
+
+    useEffect(() => {
+        if (!wpData()) return;
+        let mounted = true;
+        apiFetch<Overview>('overview')
+            .then(data => { if (mounted) setOverview(data); })
+            .catch((e: unknown) => { if (mounted) setError(e instanceof Error ? e.message : 'Security status unavailable.'); });
+        return () => { mounted = false; };
+    }, []);
+
+    const sec = overview?.security;
+    const active = sec?.active === true;
+    const moduleStatus = sec?.active === false ? 'Module inactive' : 'Status unknown';
+    const flagText = (value: boolean | null | undefined) => active && typeof value === 'boolean' ? (value ? 'Enabled' : 'Disabled') : moduleStatus;
+    const flagColor = (value: boolean | null | undefined): Card['statusColor'] => active && value === true ? 'green' : active && value === false ? 'red' : 'yellow';
+
+    const yesNo = (value: boolean | undefined) => value === true ? 'yes' : value === false ? 'no' : 'unknown';
+    const securityModules: Card[] = [
         {
             icon: <ScanIcon />,
-            title: 'Malware Scanner',
-            statusText: '3 Issues Found',
-            statusColor: 'red' as 'red',
-            description: `A recent scan found potential issues. Review the results to take action and secure your site.`,
-            buttonText: 'View Scan Results',
-            link: '#/security/scan',
+            title: 'Signature Scanner',
+            statusText: sec ? scanStatus(sec) : 'Status unknown',
+            statusColor: active && !!sec?.lastScan && sec.malware > 0 ? 'red' : 'yellow',
+            description: active && sec?.lastScan
+                ? `Last recorded scan: ${new Date(sec.lastScan).toLocaleString()}. ${sec.changed} changed file(s). Signature results are not proof that a site is free from malware.`
+                : 'No verified current scan result. The scanner checks selected PHP files for known patterns.',
+            buttonText: 'Open live dashboard',
+            link: '#/dashboard',
         },
         {
             icon: <FirewallIcon />,
-            title: 'Firewall (WAF)',
-            statusText: 'Active',
-            statusColor: 'green' as 'green',
-            description: 'The web application firewall is actively blocking malicious traffic. 1,283 threats blocked this month.',
-            buttonText: 'Manage Rules',
-            link: '#/security/firewall',
+            title: 'Basic Firewall',
+            statusText: flagText(sec?.firewallEnabled),
+            statusColor: flagColor(sec?.firewallEnabled),
+            description: 'Effective configuration for the built-in request-pattern filter; this does not verify threat detection.',
+            buttonText: 'Manage settings',
+            link: settings,
         },
         {
             icon: <LoginIcon />,
             title: 'Brute Force Protection',
-            statusText: 'Enabled',
-            statusColor: 'green' as 'green',
-            description: 'Login attempts are monitored. 2 IPs currently locked out. 2FA is recommended for all admins.',
-            buttonText: 'View Blocked IPs',
-            link: '#/security/blocked-ips',
+            statusText: flagText(sec?.bruteForceEnabled),
+            statusColor: flagColor(sec?.bruteForceEnabled),
+            description: active && sec ? `${sec.blockedIps} active IP lockout(s) recorded by Knokspack.` : 'Current lockout status cannot be verified.',
+            buttonText: 'Manage settings',
+            link: settings,
         },
-         {
+        {
             icon: <ActivityLogIcon />,
-            title: 'Activity Log',
-            statusText: 'Logging',
-            statusColor: 'yellow' as 'yellow',
-            description: 'Tracking all major changes on your site. 30-day log retention. New plugin activated yesterday.',
-            buttonText: 'View Full Log',
-            link: '#/security/activity-log',
+            title: 'General Activity Logging',
+            statusText: flagText(sec?.activityLogEnabled),
+            statusColor: flagColor(sec?.activityLogEnabled),
+            description: active && overview ? `${overview.activity.length} recent event(s) returned by the dashboard (up to 10).` : 'Live activity is not verified.',
+            buttonText: 'View recent activity',
+            link: '#/dashboard',
         },
         {
             icon: <Cog6ToothIcon />,
-            title: 'Security Settings',
-            statusText: 'Configured',
-            statusColor: 'green' as 'green',
-            description: 'Manage spam protection, login security, auto-updates, and other advanced settings.',
-            buttonText: 'Manage Settings',
-            link: '#/security/settings',
+            title: 'Security Module',
+            statusText: active ? 'Loaded' : moduleStatus,
+            statusColor: active ? 'green' : sec?.active === false ? 'red' : 'yellow',
+            description: sec ? `Registry lists module: ${yesNo(sec.moduleListed)}. File readable: ${yesNo(sec.fileReadable)}. Class loaded: ${yesNo(sec.classLoaded)}. Initialized instance: ${yesNo(sec.active)}.` : 'Runtime diagnostics have not been received.',
+            buttonText: 'Open WordPress settings',
+            link: settings,
         },
     ];
 
     return (
-        <div className="py-20 md:py-24 bg-knokspack-light-gray">
+        <div className="py-12 md:py-16 bg-knokspack-light-gray">
             <div className="container mx-auto px-4 sm:px-6 lg:px-8">
-                <div className="text-center mb-12">
-                    <h1 className="text-4xl md:text-5xl font-extrabold text-knokspack-dark">
-                        Security Dashboard
-                    </h1>
-                    <p className="mt-6 max-w-2xl mx-auto text-lg text-knokspack-gray">
-                        An overview of your site's security status. All systems are currently operational.
-                    </p>
+                <div className="mb-8">
+                    <h1 className="text-4xl font-extrabold text-knokspack-dark">Security Dashboard</h1>
+                    <p className="mt-3 text-lg text-knokspack-gray">Observed WordPress module status and recorded scan results, not a guarantee of security.</p>
                 </div>
-                <div className="grid gap-8 md:grid-cols-2 lg:grid-cols-3 max-w-6xl mx-auto">
-                    {securityModules.map((module, index) => (
-                        <SecurityCard key={index} {...module} />
-                    ))}
+                {!settings && <p role="status" className="mb-6 rounded-lg bg-amber-50 p-4 text-amber-900">Open Knokspack from WordPress to retrieve live security status.</p>}
+                {settings && !overview && !error && <p role="status" className="mb-6">Loading security status…</p>}
+                {error && <p role="alert" className="mb-6 rounded-lg bg-red-50 p-4 text-red-800">{error}</p>}
+                {sec && !active && <p role="status" className="mb-6 rounded-lg bg-amber-50 p-4 text-amber-900">{moduleStatus}. The current server cannot verify that Knokspack security is running.</p>}
+                <div className="grid gap-6 md:grid-cols-2 xl:grid-cols-3">
+                    {securityModules.map(module => <SecurityCard key={module.title} {...module} />)}
                 </div>
             </div>
         </div>

@@ -5,15 +5,8 @@ import { UserContext } from '../../contexts/UserContext';
 import Button from '../Button';
 import Modal from '../common/Modal';
 import { ShieldIcon, ZapIcon, ChartBarIcon, ArchiveBoxIcon, SearchIcon } from '../../constants';
-import { apiFetch, wpData } from '../../services/wpApi';
+import { apiFetch, wpData, scanStatus, type Overview } from '../../services/wpApi';
 
-type Overview = {
-    stats: { views30: number; visitors30: number };
-    security: { blockedIps: number; lastScan: string | null; malware: number; changed: number };
-    backups: { type: string; size: number; status: string; created_at: string }[];
-    activity: { action: string; details: Record<string, string> | null; created_at: string }[];
-    ai: { configured: boolean };
-};
 type ScanResult = { time: string; malware: string[]; changed: string[] };
 
 const ACTION_LABELS: Record<string, string> = {
@@ -34,19 +27,15 @@ const OverviewCard: React.FC<{ title: string, value: string, link: string, icon:
             <h3 className="text-lg font-semibold text-knokspack-dark">{title}</h3>
             <div className="text-knokspack-primary">{icon}</div>
         </div>
-        <p className="text-4xl font-bold text-knokspack-dark mt-4">{value}</p>
+        <p className="text-2xl sm:text-3xl break-words font-bold text-knokspack-dark mt-4">{value}</p>
         <p className="text-sm font-medium text-knokspack-primary mt-2">View Dashboard &rarr;</p>
     </NavLink>
 );
 
+const quickActionClasses = "text-left w-full bg-knokspack-primary-light p-4 rounded-lg flex items-center gap-3 hover:bg-blue-200 transition-colors focus-visible:ring-2 focus-visible:ring-knokspack-primary disabled:opacity-50 disabled:cursor-not-allowed";
 const QuickActionButton: React.FC<{ children: React.ReactNode, onClick?: () => void, href?: string, disabled?: boolean }> = ({ children, onClick, href, disabled }) => {
-    const content = (
-        <button onClick={onClick} disabled={disabled} className="text-left w-full h-full bg-knokspack-primary-light p-4 rounded-lg flex items-center gap-3 hover:bg-blue-200 transition-colors disabled:opacity-50 disabled:cursor-not-allowed">
-            {children}
-        </button>
-    );
-
-    return href ? <NavLink to={href}>{content}</NavLink> : content;
+    if (href) return <NavLink to={href} className={quickActionClasses}>{children}</NavLink>;
+    return <button type="button" onClick={onClick} disabled={disabled} className={quickActionClasses}>{children}</button>;
 };
 
 const ActivityItem: React.FC<{ item: Overview['activity'][number] }> = ({ item }) => {
@@ -78,6 +67,7 @@ const DashboardPage: React.FC = () => {
     useEffect(() => { if (wpData()) load(); }, []);
 
     const handleScan = async () => {
+        if (isScanning || overview?.security.active !== true) return;
         setIsScanning(true);
         setError('');
         try {
@@ -91,7 +81,7 @@ const DashboardPage: React.FC = () => {
     };
 
     const sec = overview?.security;
-    const securityValue = !overview ? '…' : sec!.malware > 0 ? `${sec!.malware} issue${sec!.malware === 1 ? '' : 's'}` : sec!.lastScan ? 'Clean' : 'Not scanned';
+    const securityValue = sec ? scanStatus(sec) : error ? 'Unavailable' : '…';
     const lastBackup = overview?.backups.find(b => b.status === 'completed');
     const n = (v: number) => v >= 10000 ? `${Math.round(v / 1000)}k` : v.toLocaleString();
 
@@ -100,7 +90,7 @@ const DashboardPage: React.FC = () => {
             <div className="container mx-auto px-4 sm:px-6 lg:px-8">
                 <div className="mb-12">
                     <h1 className="text-4xl md:text-5xl font-extrabold text-knokspack-dark">
-                        Welcome back, {user?.name.split(' ')[0]}!
+                        Welcome back{user?.name ? `, ${user.name.split(' ')[0]}` : ''}!
                     </h1>
                     <p className="mt-2 text-lg text-knokspack-gray">
                         Here's what's happening with your site today.
@@ -108,24 +98,25 @@ const DashboardPage: React.FC = () => {
                 </div>
                 
                 {/* Overview Cards */}
-                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-7 gap-6 mb-12">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-6 mb-12">
                     <OverviewCard title="Security" value={securityValue} link="/security" icon={<ShieldIcon />} />
-                    <OverviewCard title="Blocked IPs" value={overview ? String(sec!.blockedIps) : '…'} link="/security/blocked-ips" icon={<ShieldIcon />} />
+                    <OverviewCard title="Blocked IPs" value={sec?.active === true ? String(sec.blockedIps) : '—'} link="/security" icon={<ShieldIcon />} />
                     <OverviewCard title="Page views (30 d)" value={overview ? n(overview.stats.views30) : '…'} link="/analytics" icon={<ChartBarIcon />} />
                     <OverviewCard title="Visitors (30 d)" value={overview ? n(overview.stats.visitors30) : '…'} link="/analytics" icon={<ChartBarIcon />} />
-                    <OverviewCard title="Last backup" value={!overview ? '…' : lastBackup ? new Date(lastBackup.created_at.replace(' ', 'T')).toLocaleDateString() : 'None'} link="/backup" icon={<ArchiveBoxIcon />} />
-                    <OverviewCard title="AI assistant" value={!overview ? '…' : overview.ai.configured ? 'Ready' : 'Set up'} link="/ai-assistant" icon={<ZapIcon />} />
+                    <OverviewCard title="Last backup" value={!overview ? '…' : lastBackup ? new Date(lastBackup.created_at.replace(' ', 'T')).toLocaleDateString() : 'No completed record'} link="/backup" icon={<ArchiveBoxIcon />} />
+                    <OverviewCard title="AI assistant" value={!overview ? '…' : overview.ai.configured ? 'Configured' : 'Set up'} link="/ai-assistant" icon={<ZapIcon />} />
                     <OverviewCard title="Search" value="REST" link="/search" icon={<SearchIcon />} />
                 </div>
-                {error && <p className="mb-8 rounded-lg bg-red-50 p-4 text-red-800">{error}</p>}
+                {error && <p role="alert" className="mb-8 rounded-lg bg-red-50 p-4 text-red-800">{error}</p>}
+                {sec && sec.active !== true && <p role="status" className="mb-8 rounded-lg bg-amber-50 p-4 text-amber-900">{sec.active === false ? 'The security module is not active.' : 'The server has not reported its security module status.'} Scan is unavailable until the backend confirms the module is active.</p>}
                 {overview && !overview.ai.configured && wpData() && (
                     <p className="mb-8 rounded-lg bg-yellow-50 p-4 text-yellow-900">
-                        The AI assistant needs an API key. <a className="underline" href={wpData()!.settingsUrl}>Open Knokspack settings</a>.
+                        {overview.ai.provider === 'openai' ? 'The OpenAI-compatible AI assistant needs a base URL and, if required by the server, an API key.' : 'The AI assistant needs provider configuration.'} <a className="underline" href={wpData()!.settingsUrl}>Open Knokspack settings</a>.
                     </p>
                 )}
                 {scan && (
-                    <div className="mb-8 rounded-lg bg-white p-4 shadow-md">
-                        <p className="font-semibold">Scan finished {fmtDate(scan.time)}: {scan.malware.length} suspicious file(s), {scan.changed.length} changed since last scan.</p>
+                    <div role="status" className="mb-8 rounded-lg bg-white p-4 shadow-md">
+                        <p className="font-semibold">Scan finished {fmtDate(scan.time)}: {scan.malware.length} signature hit(s), {scan.changed.length} changed since last scan.</p>
                         {scan.malware.length > 0 && <ul className="mt-2 list-disc pl-6 text-sm text-red-800">{scan.malware.slice(0, 20).map(f => <li key={f}>{f}</li>)}</ul>}
                     </div>
                 )}
@@ -136,10 +127,10 @@ const DashboardPage: React.FC = () => {
                         <h2 className="text-2xl font-bold text-knokspack-dark mb-4">Quick Actions</h2>
                         <div className="space-y-4">
                             <QuickActionButton href="/ai-assistant">Create New Post</QuickActionButton>
-                            <QuickActionButton onClick={handleScan} disabled={isScanning}>
+                            <QuickActionButton onClick={handleScan} disabled={isScanning || sec?.active !== true}>
                                 {isScanning ? 'Scanning...' : 'Scan Site Now'}
                             </QuickActionButton>
-                            <QuickActionButton onClick={() => { window.location.href = wpData()?.settingsUrl || '#'; }}>Settings</QuickActionButton>
+                            {wpData() && <a href={wpData()!.settingsUrl} className={quickActionClasses}>Settings</a>}
                         </div>
                     </div>
 
@@ -148,20 +139,20 @@ const DashboardPage: React.FC = () => {
                         <h2 className="text-2xl font-bold text-knokspack-dark mb-4">Recent Activity</h2>
                         <div className="bg-white rounded-lg shadow-md">
                             <ul className="divide-y divide-gray-200 px-6">
-                                {overview?.activity.length === 0 && <li className="py-6 text-knokspack-gray">No activity logged yet. Logins and blocked requests will appear here.</li>}
+                                {overview?.activity.length === 0 && <li className="py-6 text-knokspack-gray">No recent events were returned by the server.</li>}
                                 {overview?.activity.slice(0, 5).map((item, i) => (
                                     <ActivityItem key={i} item={item} />
                                 ))}
                             </ul>
                             <div className="p-4 text-center border-t border-gray-100">
-                                <Button variant="secondary" onClick={() => setIsActivityModalOpen(true)}>View All Activity</Button>
+                                <Button variant="secondary" disabled={!overview} onClick={() => setIsActivityModalOpen(true)}>View Recent Activity</Button>
                             </div>
                         </div>
                     </div>
                 </div>
 
             </div>
-             <Modal isOpen={isActivityModalOpen} onClose={() => setIsActivityModalOpen(false)} title="Full Activity Log">
+             <Modal isOpen={isActivityModalOpen} onClose={() => setIsActivityModalOpen(false)} title="Recent Activity (up to 10 records)">
                 <div className="bg-white rounded-lg">
                     <ul className="divide-y divide-gray-200 -mt-6 -mx-6">
                         {overview?.activity.map((item, i) => (
