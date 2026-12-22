@@ -42,6 +42,23 @@ jobs:
       - name: Run tests
         run: npm test -- --runInBand
 
+  ai-connector:
+    name: Offline AI connector checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+      - run: npm run test:ai-connector
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - run: python -m pip install "httpx>=0.28,<1"
+      - run: python -m unittest discover -s server/jarlhalla-ai/tests -p test_ollama_probe.py -v
+      - run: python -m py_compile server/jarlhalla-ai/app.py server/jarlhalla-ai/ollama_probe.py
+      - run: bash -n deploy/jarlhalla/bootstrap-admin-ai.sh
+
   php-lint:
     name: PHP lint
     runs-on: ubuntu-latest

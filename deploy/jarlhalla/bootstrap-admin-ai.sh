@@ -47,6 +47,7 @@ fi
 
 mkdir -p "$AI_ROOT"
 cp "$REPO_ROOT/server/jarlhalla-ai/app.py" "$AI_ROOT/app.py"
+cp "$REPO_ROOT/server/jarlhalla-ai/ollama_probe.py" "$AI_ROOT/ollama_probe.py"
 cp "$REPO_ROOT/server/jarlhalla-ai/requirements.txt" "$AI_ROOT/requirements.txt"
 python3 -m venv "$AI_ROOT/venv"
 "$AI_ROOT/venv/bin/pip" install --upgrade pip
