@@ -152,3 +152,7 @@ Filter the module list, manually refresh, or export the allowlisted JSON snapsho
 Run `npm run test:operations` with Node.js 22+ for the offline snapshot parsing, redaction and state tests. The Jest UI tests and disposable WordPress tests cover additional interaction and access boundaries; they are not substitutes for staging validation.
 
 The Action center adds deterministic, advisory findings and local before/after comparisons. The offline report CLI is available for manual exchange with operations tooling; it is not a live Command Center integration. See [Operations Insights](docs/OPERATIONS_INSIGHTS.md).
+
+### Automation Hub
+
+The Integrations page now offers read-only WordPress scheduled workflow observations, local n8n/Gateway HTTP evidence import, and an advisory review JSON export. See [Automation Hub documentation](docs/AUTOMATION_HUB.md) for the loopback collector, evidence limitations and validation. No external workflow is executed or live synchronization configured by this feature.
