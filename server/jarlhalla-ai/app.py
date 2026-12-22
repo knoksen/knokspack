@@ -1,17 +1,20 @@
 from __future__ import annotations
 
 import os
+import asyncio
 import logging
 from typing import Generator, Literal
 
 from anthropic import Anthropic
 from fastapi import FastAPI, HTTPException
-from fastapi.responses import StreamingResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 from openai import OpenAI
 from pydantic import BaseModel, Field
+from ollama_probe import check_ollama
 
 app = FastAPI(title="JarlhallaAI", version="1.1.2")
 logger = logging.getLogger(__name__)
+ollama_probe_lock = asyncio.Lock()
 
 Provider = Literal["openai", "anthropic", "ollama"]
 
@@ -177,6 +180,17 @@ def health() -> dict[str, object]:
             },
         },
     }
+
+
+@app.post("/ollama/check")
+async def ollama_check() -> JSONResponse:
+    # This loopback service is exposed only through the existing authenticated
+    # admin proxy. Do not publish this route on an unauthenticated listener.
+    if ollama_probe_lock.locked():
+        raise HTTPException(status_code=429, detail="A local model check is already running.")
+    async with ollama_probe_lock:
+        report = await check_ollama(OLLAMA_BASE_URL, OLLAMA_MODEL, os.getenv("OLLAMA_API_KEY", "ollama"))
+    return JSONResponse(report, headers={"Cache-Control": "no-store"})
 
 
 @app.post("/chat")

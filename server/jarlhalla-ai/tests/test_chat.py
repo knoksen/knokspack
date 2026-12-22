@@ -8,6 +8,7 @@ import pytest
 from fastapi.testclient import TestClient
 from openai import APIError, RateLimitError
 
+sys.path.insert(0, str(Path(__file__).parents[1]))
 spec = importlib.util.spec_from_file_location('jarlhalla_app', Path(__file__).parents[1] / 'app.py')
 backend = importlib.util.module_from_spec(spec)
 sys.modules[spec.name] = backend
@@ -90,3 +91,22 @@ def test_stream_is_closed_on_completion(monkeypatch):
         response = client.post('/chat', json={'prompt': 'Hi', 'provider': 'openai'})
     assert response.text == 'Hello'
     assert closed == [True]
+
+
+def test_local_probe_uses_server_configuration_and_disables_caching(monkeypatch):
+    from unittest.mock import AsyncMock
+    monkeypatch.setattr(backend, 'OLLAMA_BASE_URL', 'http://127.0.0.1:11436/v1')
+    monkeypatch.setattr(backend, 'OLLAMA_MODEL', 'fixture-model')
+    monkeypatch.setenv('OLLAMA_API_KEY', 'fixture-credential')
+    result = {
+        'schemaVersion': 1, 'provider': 'ollama', 'scope': 'model-list',
+        'status': 'model_available', 'checkedAt': '2026-12-22T03:00:00Z',
+        'elapsedMs': 20, 'generationTested': False,
+    }
+    checker = AsyncMock(return_value=result)
+    with patch.object(backend, 'check_ollama', checker):
+        response = client.post('/ollama/check', json={'base_url': 'https://external.invalid', 'model': 'arbitrary'})
+    assert response.status_code == 200
+    assert response.headers['cache-control'] == 'no-store'
+    assert response.json() == result
+    checker.assert_awaited_once_with('http://127.0.0.1:11436/v1', 'fixture-model', 'fixture-credential')

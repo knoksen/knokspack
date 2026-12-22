@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import OllamaConnectionCard from './OllamaConnectionCard';
 import {
   getJarlhallaAiHealth,
   streamJarlhallaAi,
@@ -25,30 +26,38 @@ const JarlhallaAIPage: React.FC = () => {
   const [prompt, setPrompt] = useState('');
   const [output, setOutput] = useState('');
   const [mode, setMode] = useState<Mode>('chat');
-  const [provider, setProvider] = useState<JarlhallaAiProvider>('openai');
+  const [provider, setProvider] = useState<JarlhallaAiProvider>('ollama');
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [health, setHealth] = useState<JarlhallaAiHealth | null>(null);
+  const [healthRefresh, setHealthRefresh] = useState(0);
+  const [healthLoading, setHealthLoading] = useState(true);
 
   useEffect(() => {
-    getJarlhallaAiHealth()
-      .then((result) => {
-        setHealth(result);
-        setProvider(result.provider);
-      })
-      .catch(() => setHealth(null));
-  }, []);
+    const controller = new AbortController();
+    let active = true;
+    const timeout = window.setTimeout(() => controller.abort(), 8000);
+    setHealth(null);
+    setHealthLoading(true);
+    getJarlhallaAiHealth(controller.signal)
+      .then(result => { if (active) setHealth(result); })
+      .catch(() => { if (active) setHealth(null); })
+      .finally(() => { window.clearTimeout(timeout); if (active) setHealthLoading(false); });
+    return () => { active = false; window.clearTimeout(timeout); controller.abort(); };
+  }, [healthRefresh]);
 
   const statusText = useMemo(() => {
-    if (!health) return 'Backend unavailable';
+    if (!health) return healthLoading ? 'Checking configuration…' : 'Configuration unknown';
     const selected = health.providers?.[provider];
-    if (!selected) return `${health.provider} · ${health.model}`;
-    return `${provider === 'anthropic' ? 'Claude' : provider} · ${selected.model}${selected.configured ? '' : ' · key missing'}`;
-  }, [health, provider]);
+    if (!selected) return 'Provider not reported';
+    return `${provider === 'anthropic' ? 'Claude' : provider} · ${selected.model}${selected.configured ? ' · configured' : ' · not configured'}`;
+  }, [health, healthLoading, provider]);
+
+  const providerConfigured = health?.providers?.[provider]?.configured === true;
 
   const generate = async () => {
     const cleanPrompt = prompt.trim();
-    if (!cleanPrompt || isLoading) return;
+    if (!cleanPrompt || isLoading || !providerConfigured || healthLoading) return;
 
     setIsLoading(true);
     setError(null);
@@ -105,8 +114,8 @@ const JarlhallaAIPage: React.FC = () => {
               <div key={value} className="bg-white rounded-lg border border-gray-200 px-4 py-3 shadow-sm">
                 <div className="flex items-center justify-between gap-3">
                   <span className="font-semibold text-knokspack-dark">{label}</span>
-                  <span className={`text-xs px-2 py-1 rounded-full ${configured ? 'bg-green-100 text-green-800' : 'bg-amber-100 text-amber-800'}`}>
-                    {!providerHealth ? 'Unknown' : configured ? 'Configured' : 'Key missing'}
+                  <span className={`text-xs px-2 py-1 rounded-full ${configured ? 'bg-blue-100 text-blue-900' : 'bg-amber-100 text-amber-800'}`}>
+                    {!providerHealth ? 'Unknown' : configured ? 'Configured' : 'Not configured'}
                   </span>
                 </div>
                 <p className="text-xs text-knokspack-gray mt-2">{providerHealth?.model || 'Health data unavailable'}</p>
@@ -115,9 +124,16 @@ const JarlhallaAIPage: React.FC = () => {
           })}
         </div>
 
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <p className="text-sm text-knokspack-gray">Configuration is not a connection test. Ollama is selected by default; cloud providers require an explicit selection. Verify the endpoint and data policy before sending private prompts.</p>
+          <button type="button" onClick={() => setHealthRefresh(value => value + 1)} disabled={healthLoading || isLoading}
+            className="text-sm font-semibold text-knokspack-primary underline underline-offset-2 disabled:opacity-50">Refresh configuration</button>
+        </div>
+        <OllamaConnectionCard key={healthRefresh} />
+
         {provider === 'ollama' && (
           <p className="mb-6 text-sm text-knokspack-gray">
-            Local Ollama needs your PC and SSH tunnel to stay running. Configuration status does not verify the connection; a successful chat does.
+            If Ollama runs on a separate PC, keep the approved SSH tunnel and Ollama running. The model-list check does not verify inference.
           </p>
         )}
 
@@ -125,7 +141,7 @@ const JarlhallaAIPage: React.FC = () => {
           <section className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
             <div className="flex items-center justify-between gap-3 mb-5">
               <h2 className="text-xl font-bold text-knokspack-dark">Ask JarlhallaAI</h2>
-              <span className={`text-xs px-3 py-1 rounded-full ${health ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'}`}>
+              <span className={`text-xs px-3 py-1 rounded-full ${providerConfigured ? 'bg-blue-100 text-blue-900' : 'bg-amber-100 text-amber-900'}`}>
                 {statusText}
               </span>
             </div>
@@ -142,7 +158,7 @@ const JarlhallaAIPage: React.FC = () => {
             >
               {PROVIDERS.map(([value, label]) => {
                 const providerHealth = health?.providers?.[value];
-                const suffix = providerHealth && !providerHealth.configured && value !== 'ollama' ? ' — API key missing' : '';
+                const suffix = !providerHealth ? ' — unknown' : !providerHealth.configured ? ' — not configured' : '';
                 return <option key={value} value={value}>{label}{suffix}</option>;
               })}
             </select>
@@ -175,6 +191,7 @@ const JarlhallaAIPage: React.FC = () => {
               className="w-full border border-gray-300 rounded-md px-4 py-3 focus:ring-knokspack-primary focus:border-knokspack-primary"
             />
 
+            {!providerConfigured && <p role="status" className="mt-3 text-sm text-knokspack-gray">A configured selected provider is required before sending a prompt.</p>}
             {error && (
               <div className="mt-4 bg-red-50 border border-red-200 text-red-800 rounded-md px-4 py-3 text-sm">
                 {error}
@@ -184,7 +201,7 @@ const JarlhallaAIPage: React.FC = () => {
             <button
               type="button"
               onClick={generate}
-              disabled={isLoading || !prompt.trim()}
+              disabled={isLoading || healthLoading || !providerConfigured || !prompt.trim()}
               className="mt-5 w-full bg-knokspack-primary text-white font-semibold py-3 px-4 rounded-md hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {isLoading ? 'JarlhallaAI is working…' : `Run with ${provider === 'anthropic' ? 'Claude' : provider === 'openai' ? 'OpenAI' : 'Ollama'}`}
