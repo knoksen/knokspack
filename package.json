@@ -9,6 +9,7 @@
     "preview": "vite preview",
     "test": "jest",
     "test:ai-connector": "node --experimental-strip-types --test tests/node/jarlhalla-ai-check.test.mjs",
+    "test:automation": "node --experimental-strip-types --test tests/node/automation.test.mjs",
     "test:operations": "node --experimental-strip-types --test tests/node/operations.test.mjs",
     "test:watch": "jest --watch",
     "test:coverage": "jest --coverage",
