@@ -126,6 +126,7 @@ const DashboardPage: React.FC = () => {
                     <div className="lg:col-span-1">
                         <h2 className="text-2xl font-bold text-knokspack-dark mb-4">Quick Actions</h2>
                         <div className="space-y-4">
+                            <QuickActionButton href="/operations">Operations Center</QuickActionButton>
                             <QuickActionButton href="/ai-assistant">Create New Post</QuickActionButton>
                             <QuickActionButton onClick={handleScan} disabled={isScanning || sec?.active !== true}>
                                 {isScanning ? 'Scanning...' : 'Scan Site Now'}

@@ -35,6 +35,7 @@ require_once KNOKSPACK_INCLUDES_DIR . 'class-knokspack-autoloader.php';
 require_once KNOKSPACK_INCLUDES_DIR . 'class-knokspack.php';
 require_once KNOKSPACK_INCLUDES_DIR . 'class-knokspack-admin.php';
 require_once KNOKSPACK_INCLUDES_DIR . 'class-knokspack-ai.php';
+require_once KNOKSPACK_INCLUDES_DIR . 'class-knokspack-operations.php';
 require_once KNOKSPACK_INCLUDES_DIR . 'class-knokspack-rest.php';
 
 /**

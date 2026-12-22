@@ -23,6 +23,7 @@ import SocialDashboardPage from './components/Social/SocialDashboardPage';
 import VideoDashboardPage from './components/Video/VideoDashboardPage';
 import RedirectToDashboard from './components/RedirectToDashboard';
 import DashboardPage from './components/Dashboard/DashboardPage';
+import OperationsPage from './components/Operations/OperationsPage';
 import TermsOfServicePage from './components/pages/TermsOfServicePage';
 import PrivacyPolicyPage from './components/pages/PrivacyPolicyPage';
 import DocumentationPage from './components/pages/DocumentationPage';
@@ -59,6 +60,7 @@ function App(): React.ReactNode {
                 </ProtectedRoute>
               } 
             />
+            <Route path="/operations" element={<ProtectedRoute paidOnly={false}><OperationsPage /></ProtectedRoute>} />
             <Route path="/pricing" element={<PricingPage />} />
             <Route path="/ai-assistant" element={<AIAssistantPage />} />
             <Route path="/jarlhalla-ai" element={<JarlhallaAIPage />} />

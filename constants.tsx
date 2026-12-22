@@ -22,6 +22,7 @@ export const GUEST_NAV_LINKS = [
 ];
 
 export const FOOTER_PLATFORM_LINKS = [
+    { name: 'Operations', href: '#/operations' },
     { name: 'Security', href: '#/security' },
     { name: 'Performance', href: '#/performance' },
     { name: 'Backups', href: '#/backup' },
@@ -46,6 +47,7 @@ export const FOOTER_SOLUTIONS_LINKS = [
 
 export const USER_NAV_LINKS = [
     { name: 'Dashboard', href: '#/dashboard' },
+    { name: 'Operations', href: '#/operations' },
     { name: 'AI Assistant', href: '#/ai-assistant' },
     { name: 'Integrations', href: '#/integrations' },
     { name: 'Pricing', href: '#/pricing' },

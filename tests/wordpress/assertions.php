@@ -93,13 +93,50 @@ wp_set_current_user(0);
 
 wp_set_current_user(0);
 $request = new WP_REST_Request('GET', '/knokspack/v1/overview');
+$operations_request = new WP_REST_Request('GET', '/knokspack/v1/operations');
+knokspack_integration_check(rest_do_request($operations_request)->get_status() === 401, 'guest cannot read operations snapshot');
 knokspack_integration_check(rest_do_request($request)->get_status() === 401, 'guest cannot read admin overview');
 $subscriber = wp_create_user('integration_subscriber', wp_generate_password(32), 'subscriber@example.invalid');
 knokspack_integration_check(is_wp_error($subscriber) === false, 'subscriber fixture created');
 wp_set_current_user($subscriber);
 knokspack_integration_check(rest_do_request($request)->get_status() === 403, 'subscriber cannot read admin overview');
+knokspack_integration_check(rest_do_request($operations_request)->get_status() === 403, 'subscriber cannot read operations snapshot');
 $admin = get_user_by('login', 'integration_admin');
 wp_set_current_user($admin->ID);
+$operations_response = rest_do_request($operations_request);
+knokspack_integration_check($operations_response->get_status() === 200, 'administrator can read operations snapshot');
+$operations = $operations_response->get_data();
+$headers = array_change_key_case($operations_response->get_headers(), CASE_LOWER);
+knokspack_integration_check(strpos($headers['cache-control'] ?? '', 'no-store') !== false, 'operations snapshot forbids browser/proxy caching');
+knokspack_integration_check($operations['schemaVersion'] === 1 && count($operations['modules']) === 13
+    && count($operations['tables']) === 5 && count($operations['jobs']) === 3, 'operations schema has bounded known inventory');
+foreach ($operations['modules'] as $module) {
+    knokspack_integration_check($module['registered'] === true && $module['readable'] === true
+        && $module['included'] === true, 'operations confirms module inclusion: ' . $module['id']);
+}
+foreach ($operations['tables'] as $table) {
+    knokspack_integration_check($table['present'] === true, 'operations reports table presence: ' . $table['id']);
+}
+knokspack_integration_check($operations['security']['initialized'] === true && $operations['backup']['initialized'] === true,
+    'operations distinguishes initialized instances');
+knokspack_integration_check($operations['backup']['scheduleEnabled'] === false, 'backup scheduling remains opt-in');
+knokspack_integration_check(rest_do_request(new WP_REST_Request('POST', '/knokspack/v1/operations'))->get_status() === 404, 'no mutation route for operations snapshot');
+$previous_ai = get_option(Knokspack_AI::OPTION, null);
+try {
+    update_option(Knokspack_AI::OPTION, array('provider' => 'openai', 'base_url' => 'https://example.invalid/fixture-private',
+        'api_key' => 'fixture-secret-not-real', 'model' => 'fixture-private-model'));
+    $snapshot = wp_json_encode(rest_do_request($operations_request)->get_data());
+    knokspack_integration_check(strpos($snapshot, 'fixture-secret-not-real') === false
+        && strpos($snapshot, 'fixture-private') === false
+        && strpos($snapshot, ABSPATH) === false
+        && strpos($snapshot, $wpdb->prefix . 'knokspack_') === false, 'operations omits provider details, paths, credentials and database prefixes');
+} finally {
+    if ($previous_ai === null) {
+        delete_option(Knokspack_AI::OPTION);
+    } else {
+        update_option(Knokspack_AI::OPTION, $previous_ai);
+    }
+}
 $overview_response = rest_do_request($request);
 knokspack_integration_check($overview_response->get_status() === 200, 'administrator can read admin overview');
 $security_status = $overview_response->get_data()['security'];
@@ -129,6 +166,11 @@ $id = $backup->create_backup('database');
 knokspack_integration_check(is_int($id) === true && $id > 0, 'real database backup recorded');
 $record = $wpdb->get_row($wpdb->prepare("SELECT * FROM {$wpdb->prefix}knokspack_backups WHERE id = %d", $id));
 knokspack_integration_check($record->status === 'completed' && is_file($record->file_path) === true, 'archive completion persisted');
+wp_set_current_user($admin->ID);
+$after_backup = rest_do_request($operations_request)->get_data()['backup'];
+knokspack_integration_check($after_backup['recordStatus'] === 'recorded'
+    && $after_backup['latestCompletedDbTime'] === $record->created_at, 'operations reports completed record without claiming restore readiness');
+wp_set_current_user(0);
 $archive = new ZipArchive();
 knokspack_integration_check($archive->open($record->file_path, ZipArchive::CHECKCONS) === true, 'generated ZIP consistency verified');
 $folder = basename($record->file_path, '.zip');

@@ -10,6 +10,7 @@ const transports = new Map([
     ['/wp-admin/admin-ajax.php', (options) => fetch('https://127.0.0.1:8092/wp-admin/admin-ajax.php', options)],
     ['/wp-admin/admin.php?page=knokspack', (options) => fetch('https://127.0.0.1:8092/wp-admin/admin.php?page=knokspack', options)],
     ['/wp-admin/tools.php?page=knokspack-database-inventory', (options) => fetch('https://127.0.0.1:8092/wp-admin/tools.php?page=knokspack-database-inventory', options)],
+    ['/index.php?rest_route=/knokspack/v1/operations', (options) => fetch('https://127.0.0.1:8092/index.php?rest_route=/knokspack/v1/operations', options)],
     ['/index.php?rest_route=/knokspack/v1/overview', (options) => fetch('https://127.0.0.1:8092/index.php?rest_route=/knokspack/v1/overview', options)],
     ['/index.php?rest_route=/knokspack/v1/ai/status', (options) => fetch('https://127.0.0.1:8092/index.php?rest_route=/knokspack/v1/ai/status', options)],
 ]);
@@ -66,6 +67,10 @@ class Session {
         return result.data;
     }
 
+    async operations(nonce) {
+        return this.request('/index.php?rest_route=/knokspack/v1/operations', { nonce });
+    }
+
     async overview(nonce) {
         return this.request('/index.php?rest_route=/knokspack/v1/overview', { nonce });
     }
@@ -81,6 +86,7 @@ const guest = new Session();
 await assert.rejects(() => guest.request('https://example.invalid/'), /Only explicitly allowed/);
 await assert.rejects(() => guest.request('//example.invalid/'), /Only explicitly allowed/);
 assert.equal((await guest.ajax('knokspack_integration_session')).status, 400, 'Guest cannot obtain authenticated fixture nonces');
+assert.equal((await guest.operations()).status, 401, 'Guest cannot read operations data');
 
 const admin = new Session();
 const administrator = await admin.login('integration_admin', process.env.TEST_ADMIN_PASSWORD);
@@ -93,15 +99,27 @@ const localized = adminPage.match(/var knokspackData = (\{[^;]+\});/);
 assert.ok(localized, 'Packaged admin page must expose its normal REST bootstrap');
 const bootstrap = JSON.parse(localized[1]);
 assert.equal((await admin.overview(bootstrap.nonce)).status, 200, 'Real admin-page nonce authorizes REST');
+const operationsResponse = await admin.operations(bootstrap.nonce);
+assert.equal(operationsResponse.status, 200, 'Normal administrator nonce authorizes operations snapshot');
+assert.match(operationsResponse.headers.get('cache-control') ?? '', /no-store/i);
+const operations = await operationsResponse.json();
+assert.equal(operations.schemaVersion, 1);
+assert.equal(operations.modules.length, 13);
+assert.equal(operations.tables.length, 5);
+assert.equal(operations.jobs.length, 3);
+assert.equal((await admin.operations()).status, 401, 'Admin cookie alone cannot read operations data');
+assert.equal((await admin.operations('invalid-fixture-nonce')).status, 403, 'Invalid nonce cannot read operations data');
 assert.equal(Object.hasOwn(bootstrap, 'api_key'), false, 'Admin bootstrap must not expose an API key');
 
 const subscriber = new Session();
 const reader = await subscriber.login('integration_subscriber', process.env.TEST_SUBSCRIBER_PASSWORD);
 assert.equal((await subscriber.overview(reader.rest)).status, 403, 'Subscriber cookie and valid nonce cannot elevate privileges');
+assert.equal((await subscriber.operations(reader.rest)).status, 403, 'Subscriber cannot read operations data');
 
 const editor = new Session();
 const writer = await editor.login('integration_editor', process.env.TEST_EDITOR_PASSWORD);
 assert.equal((await editor.overview(writer.rest)).status, 403, 'Editor cannot read administrative overview');
+assert.equal((await editor.operations(writer.rest)).status, 403, 'Editor cannot read operations data');
 const aiStatus = await editor.request('/index.php?rest_route=/knokspack/v1/ai/status', { nonce: writer.rest });
 assert.equal(aiStatus.status, 200, 'Editor can read authorized AI readiness');
 assert.equal((await aiStatus.json()).configured, false, 'No provider credential is configured or used');

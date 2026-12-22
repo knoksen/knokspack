@@ -141,3 +141,12 @@ The repository root is the only plugin source. Run `npm run package` to build an
 Optional analytics defaults off and requires per-visitor opt-in even on existing enabled installations. Visitors can withdraw consent using the analytics preferences control. Restore is temporarily disabled and returns an explicit error before reading archives or executing SQL. Backup creation requires an operator-configured private directory outside the WordPress root; existing archives are not moved or removed by this change.
 
 Feature descriptions above are product goals, not module readiness guarantees. See [remediation evidence](docs/audit/REMEDIATION.md) and the [module matrix](docs/audit/MODULE_MATRIX.md) before release.
+
+
+### Operations Center
+
+From the authenticated WordPress admin dashboard, choose **Operations Center**. Its read-only `GET /knokspack/v1/operations` route requires `manage_options` and the normal WordPress REST nonce for cookie-authenticated users. It exposes a versioned snapshot of 13 built-in module files, five known table lookups and three plugin-owned Cron hooks, plus security/backup initialization and analytics/AI configuration. Table presence is not schema validation; a scheduled timestamp is not execution evidence; a completed backup record is not archive verification or restore readiness. AI readiness is configuration only, with no external requests.
+
+Filter the module list, manually refresh, or export the allowlisted JSON snapshot locally for an authorized operator. The export contains operational metadata, but not credentials, provider URLs, user data, request logs, database prefixes, raw SQL errors or filesystem paths. An unavailable or malformed response clears the old snapshot instead of showing sample data. The endpoint does not enable modules, run jobs or change settings.
+
+Run `npm run test:operations` with Node.js 22+ for the offline snapshot parsing, redaction and state tests. The Jest UI tests and disposable WordPress tests cover additional interaction and access boundaries; they are not substitutes for staging validation.

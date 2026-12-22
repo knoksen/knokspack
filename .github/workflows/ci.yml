@@ -36,6 +36,9 @@ jobs:
       - name: Run package and module contract tests
         run: python -m unittest discover -s tests/package -v
 
+      - name: Test operations snapshot contract without services
+        run: npm run test:operations
+
       - name: Run tests
         run: npm test -- --runInBand
 
