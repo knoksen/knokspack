@@ -47,13 +47,19 @@ const asEnum = <T extends string>(v: unknown, values: readonly T[]): T =>
     typeof v === 'string' && values.includes(v as T) ? v as T : invalid();
 const asDate = (v: unknown): string => (
     typeof v === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:Z|\+00:00)$/.test(v)
-    && Number.isFinite(Date.parse(v)) ? v : invalid()
+    && Number.isFinite(Date.parse(v))
+    && new Date(v).toISOString().replace('.000Z', 'Z') === v.replace('+00:00', 'Z') ? v : invalid()
 );
 const asNullableDate = (v: unknown): string | null => v === null ? null : asDate(v);
 const asVersion = (v: unknown): string =>
-    typeof v === 'string' && /^\d+\.\d+\.\d+(?:[-+][A-Za-z0-9.-]{1,40})?$/.test(v) ? v : invalid();
-const asDbTime = (v: unknown): string | null =>
-    v === null ? null : typeof v === 'string' && /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(v) ? v : invalid();
+    typeof v === 'string' && v.length <= 64 && /^\d+\.\d+\.\d+(?:[-+][A-Za-z0-9.-]{1,40})?$/.test(v) ? v : invalid();
+const asDbTime = (v: unknown): string | null => {
+    if (v === null) return null;
+    if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(v)) return invalid();
+    // Calendar validation only. The database timestamp itself has no asserted timezone.
+    asDate(v.replace(' ', 'T') + 'Z');
+    return v;
+};
 
 function parseRows<Id extends string, Row extends { id: Id }>(
     value: unknown, ids: readonly Id[], parse: (row: Record<string, unknown>, id: Id) => Row
@@ -119,4 +125,160 @@ export function jobState(job: JobStatus, observedAt: string): 'Scheduled' | 'Due
 
 export function serializeOperationsSnapshot(input: unknown): string {
     return JSON.stringify(parseOperationsSnapshot(input), null, 2) + '\n';
+}
+
+/** Local file exchange: never upload or persist imported snapshots. */
+export const MAX_OPERATIONS_FILE_BYTES = 64 * 1024;
+
+export function parseOperationsFile(text: string): OperationsSnapshot {
+    if (new TextEncoder().encode(text).length > MAX_OPERATIONS_FILE_BYTES) {
+        throw new Error('Operations file exceeds the 64 KiB limit.');
+    }
+    let input: unknown;
+    try {
+        input = JSON.parse(text);
+    } catch {
+        throw new Error('Operations file is not valid JSON.');
+    }
+    return parseOperationsSnapshot(input);
+}
+
+export type FindingSeverity = 'attention' | 'unknown' | 'review';
+export type OperationsFinding = {
+    id: string;
+    severity: FindingSeverity;
+    subject: string;
+    observation: string;
+    recommendation: string;
+};
+
+export type OperationsAssessment = {
+    schemaVersion: 1;
+    generatedAt: string;
+    pluginVersion: string;
+    findings: OperationsFinding[];
+};
+
+/**
+ * Deterministic, advisory triage of a single observation. No AI invocation,
+ * automatic fixes, release approval, invented SLA or inferred connectivity.
+ */
+export function assessOperations(input: unknown): OperationsAssessment {
+    const snapshot = parseOperationsSnapshot(input);
+    const findings: OperationsFinding[] = [];
+    const add = (id: string, severity: FindingSeverity, subject: string, observation: string, recommendation: string) => {
+        findings.push({ id, severity, subject, observation, recommendation });
+    };
+    for (const mod of snapshot.modules) {
+        const status = moduleState(mod);
+        if (status !== 'Included' && status !== 'Excluded') {
+            add('module:' + mod.id, 'attention', mod.id, status,
+                'Review the module registry and installed release in a test environment before changing files.');
+        }
+    }
+    for (const table of snapshot.tables) {
+        if (table.present === null) {
+            add('table:' + table.id, 'unknown', table.id, 'Table lookup could not be verified.',
+                'Check database access and health through an approved read-only diagnostic.');
+        } else if (table.present === false) {
+            add('table:' + table.id, 'review', table.id, 'Expected inventory table was not found.',
+                'Confirm whether the module uses this table; review schema setup before any migration.');
+        }
+    }
+    for (const job of snapshot.jobs) {
+        const status = jobState(job, snapshot.generatedAt);
+        if (status === 'Handler missing' || status === 'Not scheduled' || status === 'Unexpected schedule') {
+            add('job:' + job.id, 'attention', job.id, status,
+                'Review the module and scheduling configuration; do not execute or recreate the hook automatically.');
+        } else if (status === 'Due / past due') {
+            add('job:' + job.id, 'review', job.id, 'Recorded run is due or past due at snapshot time.',
+                'Check scheduler execution evidence. A due timestamp alone does not establish a failure.');
+        }
+    }
+    if (snapshot.cron.automaticSpawnDisabled) {
+        add('cron:spawn', 'review', 'WP-Cron', 'Automatic spawning is disabled.',
+            'Verify whether an external scheduler is configured and running.');
+    }
+    const registered = (id: string) => snapshot.modules.some(module => module.id === id && module.registered);
+    if (registered('security') && !snapshot.security.initialized) {
+        add('security:instance', 'attention', 'Security', 'Registered security module instance was not initialized.',
+            'Inspect module loading and runtime errors in a test environment.');
+    }
+    if (registered('backup') && !snapshot.backup.initialized) {
+        add('backup:instance', 'attention', 'Backup', 'Registered backup module instance was not initialized.',
+            'Inspect module loading before relying on backup scheduling.');
+    }
+    if (snapshot.backup.scheduleEnabled && !registered('backup')) {
+        add('backup:schedule', 'attention', 'Backup', 'Scheduling is enabled but the backup module is excluded.',
+            'Review the intended backup configuration before making changes.');
+    }
+    if (snapshot.backup.recordStatus === 'unknown') {
+        add('backup:record', 'unknown', 'Backup', 'Completed backup records could not be verified.',
+            'Verify backup records and restore evidence separately.');
+    } else if (snapshot.backup.recordStatus === 'none' && (registered('backup') || snapshot.backup.scheduleEnabled)) {
+        add('backup:record', 'review', 'Backup', 'No completed backup record was found.',
+            'Confirm a suitable backup exists and a restore has been tested. Other backup systems are not checked.');
+    }
+    if (!snapshot.ai.configured) {
+        add('ai:configuration', 'review', 'AI provider', 'Provider configuration is incomplete.',
+            'If AI is intended, review server-side settings. Do not export credentials or infer provider connectivity.');
+    }
+    const order: Record<FindingSeverity, number> = { attention: 0, unknown: 1, review: 2 };
+    findings.sort((a, b) => order[a.severity] - order[b.severity] || a.id.localeCompare(b.id, 'en'));
+    return { schemaVersion: 1, generatedAt: snapshot.generatedAt, pluginVersion: snapshot.pluginVersion, findings };
+}
+
+export type OperationsChange = {
+    id: string;
+    before: string;
+    after: string;
+};
+export type OperationsComparison = {
+    schemaVersion: 1;
+    baselineAt: string;
+    observedAt: string;
+    changes: OperationsChange[];
+};
+
+/**
+ * Compare condition/configuration changes, not routine next-run timestamp changes.
+ * Snapshot files contain no site identity; caller must confirm matching source.
+ */
+export function compareOperations(baselineInput: unknown, currentInput: unknown): OperationsComparison {
+    const baseline = parseOperationsSnapshot(baselineInput);
+    const current = parseOperationsSnapshot(currentInput);
+    if (Date.parse(baseline.generatedAt) >= Date.parse(current.generatedAt)) {
+        throw new Error('The baseline must be older than the current snapshot.');
+    }
+    const changes: OperationsChange[] = [];
+    const change = (id: string, before: string, after: string) => {
+        if (before !== after) changes.push({ id, before, after });
+    };
+    const yesNo = (value: boolean) => value ? 'Yes' : 'No';
+    const moduleSummary = (mod: ModuleStatus) =>
+        `${moduleState(mod)} · registered: ${yesNo(mod.registered)}, readable: ${yesNo(mod.readable)}, included: ${yesNo(mod.included)}`;
+    const tableSummary = (table: TableStatus) => table.present === null ? 'Unknown' : table.present ? 'Present' : 'Missing';
+    const jobSummary = (job: JobStatus, at: string) =>
+        `${jobState(job, at)} · expected: ${yesNo(job.expected)}, handler: ${yesNo(job.handlerRegistered)}`;
+    change('plugin:version', baseline.pluginVersion, current.pluginVersion);
+    for (const id of MODULE_IDS) {
+        change('module:' + id, moduleSummary(baseline.modules.find(row => row.id === id)!), moduleSummary(current.modules.find(row => row.id === id)!));
+    }
+    for (const id of TABLE_IDS) {
+        change('table:' + id, tableSummary(baseline.tables.find(row => row.id === id)!), tableSummary(current.tables.find(row => row.id === id)!));
+    }
+    for (const id of JOB_IDS) {
+        change('job:' + id, jobSummary(baseline.jobs.find(row => row.id === id)!, baseline.generatedAt), jobSummary(current.jobs.find(row => row.id === id)!, current.generatedAt));
+    }
+    change('cron:automatic-spawn-disabled', yesNo(baseline.cron.automaticSpawnDisabled), yesNo(current.cron.automaticSpawnDisabled));
+    change('security:initialized', yesNo(baseline.security.initialized), yesNo(current.security.initialized));
+    change('backup:initialized', yesNo(baseline.backup.initialized), yesNo(current.backup.initialized));
+    change('backup:schedule-enabled', yesNo(baseline.backup.scheduleEnabled), yesNo(current.backup.scheduleEnabled));
+    const backupSummary = (backup: OperationsSnapshot['backup']) =>
+        backup.recordStatus === 'recorded' ? `Recorded · ${backup.latestCompletedDbTime} (database time)` : backup.recordStatus === 'none' ? 'No completed record found' : 'Unknown';
+    change('backup:record', backupSummary(baseline.backup), backupSummary(current.backup));
+    change('analytics:tracking-configured', yesNo(baseline.analytics.trackingConfigured), yesNo(current.analytics.trackingConfigured));
+    change('ai:provider', baseline.ai.provider, current.ai.provider);
+    change('ai:configured', yesNo(baseline.ai.configured), yesNo(current.ai.configured));
+    return { schemaVersion: 1, baselineAt: baseline.generatedAt, observedAt: current.generatedAt, changes };
 }

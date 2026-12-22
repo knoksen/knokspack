@@ -150,3 +150,5 @@ From the authenticated WordPress admin dashboard, choose **Operations Center**. 
 Filter the module list, manually refresh, or export the allowlisted JSON snapshot locally for an authorized operator. The export contains operational metadata, but not credentials, provider URLs, user data, request logs, database prefixes, raw SQL errors or filesystem paths. An unavailable or malformed response clears the old snapshot instead of showing sample data. The endpoint does not enable modules, run jobs or change settings.
 
 Run `npm run test:operations` with Node.js 22+ for the offline snapshot parsing, redaction and state tests. The Jest UI tests and disposable WordPress tests cover additional interaction and access boundaries; they are not substitutes for staging validation.
+
+The Action center adds deterministic, advisory findings and local before/after comparisons. The offline report CLI is available for manual exchange with operations tooling; it is not a live Command Center integration. See [Operations Insights](docs/OPERATIONS_INSIGHTS.md).
