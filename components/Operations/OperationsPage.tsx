@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { NavLink } from 'react-router-dom';
 import Button from '../Button';
+import OperationsInsights from './OperationsInsights';
 import { apiFetch, wpData } from '../../services/wpApi';
 import { parseOperationsSnapshot, serializeOperationsSnapshot, moduleState, jobState, type OperationsSnapshot } from '../../services/operations';
 
@@ -125,6 +126,11 @@ const OperationsPage: React.FC = () => {
                             <Metric title="Database tables found" value={`${tableCount}/${snapshot.tables.length}`} detail="Presence only; schema and integrity are not tested." />
                             <Metric title="Scheduled plugin hooks" value={`${scheduledCount}/${snapshot.jobs.length}`} detail="A scheduled timestamp does not prove execution." />
                         </div>
+                    </>
+                )}
+                <OperationsInsights snapshot={state === 'ready' ? snapshot : null} />
+                {snapshot && state === 'ready' && (
+                    <>
                         <section className={surface} aria-labelledby="ops-modules">
                             <div className="flex flex-wrap justify-between items-center gap-3 mb-4">
                                 <div>
