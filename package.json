@@ -8,6 +8,7 @@
     "build": "vite build",
     "preview": "vite preview",
     "test": "jest",
+    "test:operations": "node --experimental-strip-types --test tests/node/operations.test.mjs",
     "test:watch": "jest --watch",
     "test:coverage": "jest --coverage",
     "package": "npm run build && python scripts/package.py"

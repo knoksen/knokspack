@@ -52,10 +52,15 @@ class PackageContractTest(unittest.TestCase):
         source = (ROOT / "wp-site-suite.php").read_text()
         body = source.split("function knokspack_modules()", 1)[1].split("function knokspack_load_modules", 1)[0]
         names = re.findall(r"^        '([^']+)',", body, re.M)
-        self.assertEqual(names, ["security", "performance", "backup", "stats", "marketing", "search", "blocks", "design", "admin/stats-admin"])
+        self.assertEqual(names, ["security", "ads", "performance", "performance-ai", "database-inventory", "backup", "stats", "marketing", "search", "redirects", "blocks", "design", "admin/stats-admin"])
         for name in names:
             self.assertGreater((ROOT / "modules" / (name + ".php")).stat().st_size, 0)
         self.assertIn("restore_disabled", (ROOT / "modules/backup.php").read_text())
+        self.assertTrue((ROOT / "includes/class-knokspack-operations.php").is_file())
+        self.assertIn("class-knokspack-operations.php", source)
+        operations = (ROOT / "includes/class-knokspack-operations.php").read_text()
+        declared = operations.split("private const MODULE_IDS = array(", 1)[1].split(");", 1)[0]
+        self.assertEqual(re.findall(r"'([^']+)'", declared), names, "Operations inventory must track the canonical module registry")
 
 
 if __name__ == "__main__":
