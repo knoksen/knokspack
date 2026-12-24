@@ -7,6 +7,7 @@ const LIVE = ['/dashboard', '/operations', '/security', '/ai-assistant', '/wiref
 /** Marks pages whose numbers are still sample data, so nobody mistakes them for the site's own. */
 const DemoNotice: React.FC = () => {
     const { pathname } = useLocation();
+    if (pathname === '/performance') return null;
     if (LIVE.includes(pathname) || pathname === '') return null;
     return (
         <div className="bg-amber-50 border-b border-amber-200 text-amber-900 text-sm px-6 py-2">

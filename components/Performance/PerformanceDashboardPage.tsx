@@ -1,139 +1,134 @@
-
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { NavLink } from 'react-router-dom';
 import Button from '../Button';
-import ToggleSwitch from '../ToggleSwitch';
-import { ZapIcon } from '../../constants';
+import LighthouseReportCard from './LighthouseReportCard';
+import { apiFetch, wpData } from '../../services/wpApi';
+import { assessPerformance, parsePerformanceSnapshot, type PerformanceSnapshot } from '../../services/performance';
 
-const ScoreCircle: React.FC<{ score: number, isLoading: boolean }> = ({ score, isLoading }) => {
-    const getScoreColor = (s: number) => {
-        if (s >= 90) return 'text-green-500';
-        if (s >= 50) return 'text-yellow-500';
-        return 'text-red-500';
-    };
-
-    const circumference = 2 * Math.PI * 52;
-    const offset = circumference - (score / 100) * circumference;
-
-    return (
-        <div className="relative w-40 h-40">
-            <svg className="w-full h-full" viewBox="0 0 120 120">
-                <circle className="text-gray-200" strokeWidth="10" stroke="currentColor" fill="transparent" r="52" cx="60" cy="60" />
-                <circle
-                    className={`${getScoreColor(score)} transition-all duration-1000 ease-in-out`}
-                    strokeWidth="10"
-                    strokeDasharray={circumference}
-                    strokeDashoffset={isLoading ? circumference : offset}
-                    strokeLinecap="round"
-                    stroke="currentColor"
-                    fill="transparent"
-                    r="52"
-                    cx="60"
-                    cy="60"
-                    transform="rotate(-90 60 60)"
-                />
-            </svg>
-            <div className="absolute inset-0 flex items-center justify-center">
-                {isLoading ? (
-                     <div className="w-5 h-5 border-4 border-knokspack-primary border-t-transparent rounded-full animate-spin"></div>
-                ) : (
-                    <span className={`text-4xl font-bold ${getScoreColor(score)}`}>{score}</span>
-                )}
-            </div>
-        </div>
-    );
+type LoadState = 'offline' | 'loading' | 'ready' | 'error';
+const surface = 'bg-white rounded-xl border border-gray-200 p-5 sm:p-6 shadow-sm';
+const linkClass = 'text-sm font-semibold text-knokspack-primary underline underline-offset-2';
+const yesNo = (v: boolean) => v ? 'Yes' : 'No';
+const settingLabels: Record<keyof PerformanceSnapshot['settings'], string> = {
+    enable_cache: 'Page cache', enable_cdn: 'CDN media rewrite', defer_js: 'Script deferral', enable_lazy_load: 'Lazy-load images',
 };
-
-interface PerformanceSetting {
-    id: 'caching' | 'minifyCss' | 'minifyJs' | 'lazyLoad' | 'cdn';
-    title: string;
-    description: string;
-}
-
-const PERFORMANCE_SETTINGS: PerformanceSetting[] = [
-    { id: 'caching', title: 'Page Caching', description: 'Store static versions of your pages to serve them to visitors much faster.' },
-    { id: 'minifyCss', title: 'Minify CSS', description: 'Remove unnecessary characters from CSS files to reduce their size.' },
-    { id: 'minifyJs', title: 'Minify JavaScript', description: 'Remove unnecessary characters from JavaScript files to reduce their size.' },
-    { id: 'lazyLoad', title: 'Lazy Load Images', description: 'Defer loading of off-screen images until they are needed by the user.' },
-    { id: 'cdn', title: 'CDN Integration', description: 'Serve assets from a global network of servers for faster delivery worldwide.' },
-];
+const formatBytes = (bytes: number) => bytes < 1024 ? `${bytes} B` : bytes < 1024 * 1024 ? `${(bytes / 1024).toFixed(1)} KiB` : `${(bytes / (1024 * 1024)).toFixed(2)} MiB`;
 
 const PerformanceDashboardPage: React.FC = () => {
-    const [isLoading, setIsLoading] = useState(false);
-    const [desktopScore, setDesktopScore] = useState(78);
-    const [mobileScore, setMobileScore] = useState(62);
-    
-    const initialSettings = {
-        caching: true,
-        minifyCss: true,
-        minifyJs: false,
-        lazyLoad: true,
-        cdn: false,
-    };
-    const [settings, setSettings] = useState<Record<string, boolean>>(initialSettings);
+    const [snapshot, setSnapshot] = useState<PerformanceSnapshot | null>(null);
+    const [state, setState] = useState<LoadState>(wpData() ? 'loading' : 'offline');
+    const [refresh, setRefresh] = useState(0);
+    const [downloadError, setDownloadError] = useState('');
+    const settingsUrl = wpData()?.settingsUrl;
 
-    const handleAnalyze = () => {
-        setIsLoading(true);
-        setTimeout(() => {
-            setDesktopScore(Math.floor(Math.random() * (99 - 70 + 1) + 70));
-            setMobileScore(Math.floor(Math.random() * (95 - 55 + 1) + 55));
-            setIsLoading(false);
-        }, 2500);
-    };
+    useEffect(() => {
+        let active = true;
+        if (!wpData()) { setSnapshot(null); setState('offline'); return; }
+        setSnapshot(null);
+        setDownloadError('');
+        setState('loading');
+        apiFetch<unknown>('performance').then(parsePerformanceSnapshot).then(result => {
+            if (active) { setSnapshot(result); setState('ready'); }
+        }).catch(() => {
+            if (active) { setSnapshot(null); setState('error'); }
+        });
+        return () => { active = false; };
+    }, [refresh]);
 
-    const handleToggle = (id: string) => {
-        setSettings(prev => ({ ...prev, [id]: !prev[id] }));
+    const live = state === 'ready' ? snapshot : null;
+    const findings = live ? assessPerformance(live) : [];
+    const cache = live?.knokspack_page_cache;
+    const cacheObserved = cache?.directory_state === 'observed';
+    const cachePrefix = cache?.complete ? '' : '≥ ';
+    const download = () => {
+        if (!live) return;
+        setDownloadError('');
+        let url: string | undefined;
+        try {
+            url = URL.createObjectURL(new Blob([JSON.stringify(parsePerformanceSnapshot(live), null, 2) + '\n'], { type: 'application/json' }));
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'knokspack-performance-snapshot.json';
+            document.body.appendChild(a);
+            try { a.click(); } finally { a.remove(); }
+        } catch { setDownloadError('Could not prepare the local diagnostic export.'); }
+        finally { if (url) { const value = url; window.setTimeout(() => URL.revokeObjectURL(value), 1000); } }
     };
 
     return (
-        <div className="py-20 md:py-24 bg-knokspack-light-gray">
-            <div className="container mx-auto px-4 sm:px-6 lg:px-8">
-                <div className="text-center mb-12">
-                    <h1 className="text-4xl md:text-5xl font-extrabold text-knokspack-dark">
-                        Performance Dashboard
-                    </h1>
-                    <p className="mt-6 max-w-2xl mx-auto text-lg text-knokspack-gray">
-                        Monitor and boost your site's speed. Faster sites improve SEO and user experience.
-                    </p>
-                </div>
-
-                <div className="max-w-4xl mx-auto bg-white p-8 rounded-lg shadow-lg mb-10">
-                    <div className="flex flex-col md:flex-row items-center justify-around gap-8">
-                        <div className="flex flex-col items-center">
-                            <h3 className="text-xl font-semibold mb-4 text-knokspack-dark">Desktop Score</h3>
-                            <ScoreCircle score={desktopScore} isLoading={isLoading} />
-                        </div>
-                        <div className="flex flex-col items-center">
-                             <h3 className="text-xl font-semibold mb-4 text-knokspack-dark">Mobile Score</h3>
-                            <ScoreCircle score={mobileScore} isLoading={isLoading} />
-                        </div>
+        <div className="bg-knokspack-light-gray min-h-screen py-8 md:py-12">
+            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6">
+                <header className="flex flex-wrap items-start justify-between gap-4">
+                    <div>
+                        <NavLink to="/dashboard" className={linkClass}>← Dashboard</NavLink>
+                        <h1 className="mt-3 text-3xl sm:text-4xl font-extrabold text-knokspack-dark">Performance Intelligence</h1>
+                        <p className="mt-2 text-knokspack-gray">Inspect configuration and cache evidence; import measured lab results without changing site settings.</p>
                     </div>
-                    <div className="text-center mt-8">
-                        <Button onClick={handleAnalyze} variant="primary" disabled={isLoading}>
-                             {isLoading ? 'Analyzing...' : 'Re-analyze Site'}
-                        </Button>
+                    <div className="flex flex-wrap gap-2">
+                        <Button variant="secondary" disabled={state === 'loading' || state === 'offline'} onClick={() => setRefresh(value => value + 1)}>Refresh diagnostics</Button>
+                        <Button disabled={!live} onClick={download}>Export diagnostic JSON</Button>
                     </div>
-                </div>
-
-                <div className="max-w-4xl mx-auto">
-                    <h2 className="text-2xl font-bold text-knokspack-dark mb-6 text-center">Optimization Settings</h2>
-                    <div className="bg-white rounded-lg shadow-lg divide-y divide-gray-200">
-                        {PERFORMANCE_SETTINGS.map(setting => (
-                            <div key={setting.id} className="p-6 flex flex-col md:flex-row items-center justify-between">
-                                <div className="flex-1 mb-4 md:mb-0">
-                                    <h4 className="text-lg font-semibold text-knokspack-dark">{setting.title}</h4>
-                                    <p className="text-knokspack-gray mt-1">{setting.description}</p>
+                </header>
+                {downloadError && <p role="alert" className="rounded-md bg-red-50 p-3 text-red-900">{downloadError}</p>}
+                <section className={surface} aria-labelledby="perf-config">
+                    <div className="flex flex-wrap justify-between gap-3">
+                        <h2 id="perf-config" className="text-xl font-bold text-knokspack-dark">WordPress configuration and cache</h2>
+                        {settingsUrl && <a href={settingsUrl} className={linkClass}>Open Settings</a>}
+                    </div>
+                    {state === 'offline' && <p role="status" className="mt-3 text-sm text-knokspack-gray">Open Knokspack from WordPress admin to retrieve site diagnostics.</p>}
+                    {state === 'loading' && <p role="status" className="mt-3 text-sm">Reading performance diagnostics…</p>}
+                    {state === 'error' && <p role="alert" className="mt-3 rounded-md bg-red-50 p-3 text-red-900">Performance data could not be verified. No sample or stale values are shown.</p>}
+                    {live && cache && (
+                        <>
+                            <p className="mt-2 text-sm text-knokspack-gray">Snapshot: {new Date(live.generatedAt).toLocaleString()} · Version {live.pluginVersion}</p>
+                            <div className="mt-4 grid gap-3 sm:grid-cols-3">
+                                {[
+                                    ['Knokspack HTML cache files', cacheObserved ? cachePrefix + cache.files.toLocaleString() : 'Unknown'],
+                                    ['Observed cache size', cacheObserved ? cachePrefix + formatBytes(cache.bytes) : 'Unknown'],
+                                    ['Configured cache lifetime', live.cache_expiry_seconds === null ? 'Unknown' : `${live.cache_expiry_seconds.toLocaleString()} s`],
+                                ].map(([label, value]) => <div key={label} className="rounded-lg border border-gray-200 p-4"><p className="text-sm text-knokspack-gray">{label}</p><p className="mt-2 text-2xl font-bold tabular-nums">{value}</p></div>)}
+                            </div>
+                            <p className="mt-3 text-sm text-knokspack-gray">{!cacheObserved ? 'Cache directory not observed; absence or access problems are possible.' : cache.complete ? 'Non-recursive HTML cache inventory completed.' : 'Partial inventory; displayed values are lower bounds.'} Cache files do not prove visitor cache hits or page speed.</p>
+                            <div className="mt-5 grid gap-4 lg:grid-cols-2">
+                                <div className="rounded-lg border border-gray-200 p-4">
+                                    <h3 className="font-bold">Configured options</h3>
+                                    <dl className="mt-2 divide-y divide-gray-100">
+                                        {Object.entries(settingLabels).map(([key, label]) => <div key={key} className="flex justify-between gap-2 py-3 text-sm"><dt>{label}</dt><dd className="font-semibold">{live.settings[key as keyof PerformanceSnapshot['settings']] ? 'Enabled in settings' : 'Disabled in settings'}</dd></div>)}
+                                        <div className="flex justify-between gap-2 py-3 text-sm"><dt>CDN URL configured</dt><dd className="font-semibold">{yesNo(live.cdn_url_configured)}</dd></div>
+                                    </dl>
                                 </div>
-                                <div className="w-full md:w-auto">
-                                    <ToggleSwitch
-                                        label={settings[setting.id] ? 'Enabled' : 'Disabled'}
-                                        enabled={settings[setting.id]}
-                                        onChange={() => handleToggle(setting.id)}
-                                    />
+                                <div className="rounded-lg border border-gray-200 p-4">
+                                    <h3 className="font-bold">Runtime signals</h3>
+                                    <dl className="mt-2 divide-y divide-gray-100">
+                                        {[
+                                            ['Performance class loaded', live.performance_module_loaded],
+                                            ['WP_CACHE enabled', live.wp_cache_constant_enabled],
+                                            ['Page-cache drop-in file present', live.page_cache_dropin_present],
+                                            ['External object cache reported active', live.external_object_cache_active],
+                                            ['Media editor reports WebP support', live.media_editor_supports_webp],
+                                        ].map(([label, value]) => <div key={String(label)} className="flex justify-between gap-2 py-3 text-sm"><dt>{label}</dt><dd className="font-semibold">{yesNo(Boolean(value))}</dd></div>)}
+                                    </dl>
                                 </div>
                             </div>
-                        ))}
+                        </>
+                    )}
+                </section>
+                {live && <section className={surface} aria-labelledby="perf-review">
+                    <h2 id="perf-review" className="text-xl font-bold text-knokspack-dark">Optimization review</h2>
+                    <p className="mt-2 text-sm text-knokspack-gray">Deterministic checks of the current snapshot. No settings are changed and no AI request is sent.</p>
+                    {findings.length === 0 ? <p className="mt-4 text-sm">No findings from these configuration checks; this is not proof of speed or correct cache behavior.</p> :
+                        <ul className="mt-3 divide-y divide-gray-100">{findings.map(f => <li key={f.id} className="py-4">
+                            <h3 className="font-semibold">{f.title}</h3><p className="mt-1 text-sm">{f.observation}</p><p className="mt-1 text-sm text-knokspack-gray">Next step: {f.nextStep}</p>
+                        </li>)}</ul>}
+                </section>}
+                <section className={surface} aria-labelledby="perf-lab">
+                    <h2 id="perf-lab" className="text-xl font-bold text-knokspack-dark">Lighthouse lab measurements</h2>
+                    <p className="mt-2 text-sm text-knokspack-gray">Run Lighthouse outside Knokspack and export its JSON report for each profile. Files are processed only in this tab; only the selected metrics are retained in memory. This is not an automatic audit or an authenticated report.</p>
+                    <div className="mt-4 grid gap-4 lg:grid-cols-2">
+                        <LighthouseReportCard device="desktop" />
+                        <LighthouseReportCard device="mobile" />
                     </div>
-                </div>
+                </section>
             </div>
         </div>
     );
