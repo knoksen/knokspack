@@ -9,3 +9,25 @@ Skanneren leser direkte undersider i redaksjonskalenderen, hopper over PUBLISHED
 - possible_duplicate markerer samsvar i tittel eller delt kildelenke i én skanning. source_review betyr færre enn to ulike HTTPS-lenker. editor_review krever fortsatt faktasjekk. published_label viser kun Notions merking. Ingen av disse resultatene dokumenterer offentlig publisering.
 
 Validering 19.12.2026 med konverterte Notion-utdrag fra 17.–19. desember: 18 saker, 1 merket publisert, 14 til kildekontroll og 3 til redaksjonell gjennomgang. Utdragene er ikke inkludert. Direkte REST-kjøring med tjenestekonto gjenstår. Se README.md og IMPORT.md for tidligere moduler.
+
+
+## Kompatibilitet med nyhetskøer i flere runder
+
+Skanneren godtar også den observerte overskriftsformen
+`domene · QUEUED — Second round` (First–Tenth round, også for PUBLISHED).
+Runden endrer ikke mål eller status; ukjente domener, statuser og suffix
+avvises fortsatt. Ingen sak sendes til WordPress eller flyttes mellom domener.
+
+Avsnitt som begynner med `Editorial verification:` oppbevares separat i
+sakens private `review_notes`; `Status DD.MM.YYYY:` og
+`Read-only operations check:` lagres i rapportens private `page_notes`
+med side-ID. Lenker i disse notatene bidrar ikke til artikkelens
+kildetelling/deduplisering. Uventet fritekst etter notatgrensen gir feil
+i stedet for å bli del av artikkelen. En PUBLISHED-etikett er fortsatt
+kun kildens merking, ikke offentlig verifikasjon eller godkjenning.
+
+Regresjonsdekning: syntetisk 16-sakers kø med fem runder (10 hoveddomene,
+6 Games), en 1-sakers kø med redaksjons-/driftsnotater, ukjente mål/status/runder,
+og publisert etikett. Fixture-strukturen er basert på Notion-køene datert
+23.–24.12.2026; ingen reelle artikkeltekster, hemmeligheter eller
+autoriserte nettverkskall er del av testene.
