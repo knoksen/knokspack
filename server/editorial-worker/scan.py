@@ -15,9 +15,21 @@ import prepare
 import publish as wp
 
 
-def split_news(blocks):
+# Exact destinations and statuses remain allowlisted. Round suffixes are
+# presentation metadata, not an instruction to change routing or approval.
+NEWS_SECTION = re.compile(
+    r"((?:games\.|research\.)?jarlhalla\.com)\s*·\s*(QUEUED|PUBLISHED)"
+    r"(?:\s*—\s*(?:First|Second|Third|Fourth|Fifth|Sixth|Seventh|Eighth|Ninth|Tenth) round)?"
+)
+PAGE_NOTE = re.compile(r"^(?:Status \d{2}\.\d{2}\.\d{4}:|Read-only operations check:)")
+
+
+def split_news(blocks, page_notes=None):
     current = section = None
+    note_boundary = False
     rows = []
+    if page_notes is None:
+        page_notes = []
     for b in blocks:
         kind = b["type"]
         wp.require(not b.get("has_children"), "nested blocks")
@@ -25,13 +37,28 @@ def split_news(blocks):
         text = "".join(s["plain_text"] for s in spans).strip()
         if kind == "heading_2":
             current = None
-            section = re.fullmatch(r"((?:games\.|research\.)?jarlhalla\.com)\s*·\s*(QUEUED|PUBLISHED)", text)
+            note_boundary = False
+            section = NEWS_SECTION.fullmatch(text)
             wp.require(section, "unknown destination or status")
         elif kind == "heading_3":
             wp.require(section and text, "missing section")
+            note_boundary = False
             current = dict(target=section[1], status=section[2], title=text, paragraphs=[], sources=[])
             rows.append(current)
         elif kind == "paragraph" and text:
+            # These observed administrative paragraphs are private review
+            # metadata. Never count their links as article source evidence.
+            if PAGE_NOTE.match(text):
+                page_notes.append(text)
+                current = section = None
+                note_boundary = False
+                continue
+            if text.startswith("Editorial verification:"):
+                wp.require(current, "unassigned review note")
+                current.setdefault("review_notes", []).append(text)
+                note_boundary = True
+                continue
+            wp.require(not note_boundary, "content after review note")
             if current is None and section and section[2] == "PUBLISHED" and re.match(r"WordPress #\d+", text):
                 continue
             wp.require(current, "unassigned paragraph")
@@ -68,7 +95,7 @@ def classify(rows):
 
 
 def inventory(calendar, read):
-    report = dict(news=[], articles=[], issues=[], skipped=[], published_pages=0)
+    report = dict(news=[], articles=[], issues=[], skipped=[], page_notes=[], published_pages=0)
     for b in calendar:
         if b["type"] != "child_page":
             continue
@@ -80,8 +107,10 @@ def inventory(calendar, read):
             continue
         try:
             if title.startswith("Jarlhalla Live News"):
-                items = split_news(read(page))
+                notes = []
+                items = split_news(read(page), notes)
                 report["news"].extend(dict(row, page=page) for row in items)
+                report["page_notes"].extend(dict(page=page, text=note) for note in notes)
             elif re.match(r"^(DRAFT|Awaiting approval|Approved)\s+—", title, re.I):
                 article = prepare.extract(read(page))
                 report["articles"].append(dict(page=page, article=article))
