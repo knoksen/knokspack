@@ -5,6 +5,7 @@
  * GET  knokspack/v1/overview  – stats, security, backups and recent activity
  * POST knokspack/v1/scan      – run the malware-signature scan now
  * GET  knokspack/v1/operations – read-only operations snapshot
+ * GET  knokspack/v1/performance – read-only performance configuration and cache inventory
  *
  * @package Knokspack
  */
@@ -27,6 +28,11 @@ class Knokspack_REST {
         register_rest_route('knokspack/v1', '/operations', array(
             'methods'             => 'GET',
             'callback'            => array($this, 'operations'),
+            'permission_callback' => array($this, 'is_admin'),
+        ));
+        register_rest_route('knokspack/v1', '/performance', array(
+            'methods'             => 'GET',
+            'callback'            => array($this, 'performance'),
             'permission_callback' => array($this, 'is_admin'),
         ));
         register_rest_route('knokspack/v1', '/scan', array(
@@ -118,6 +124,19 @@ class Knokspack_REST {
 
     public function operations() {
         $response = rest_ensure_response(Knokspack_Operations::snapshot());
+        $response->header('Cache-Control', 'private, no-store, max-age=0');
+        return $response;
+    }
+
+    public function performance() {
+        if (!function_exists('knokspack_performance_snapshot')) {
+            return new WP_Error('knokspack_performance_unavailable', __('Performance diagnostics are unavailable.', 'knokspack'), array('status' => 503));
+        }
+        $response = rest_ensure_response(array(
+            'schemaVersion' => 1,
+            'generatedAt' => gmdate('c'),
+            'pluginVersion' => KNOKSPACK_VERSION,
+        ) + knokspack_performance_snapshot());
         $response->header('Cache-Control', 'private, no-store, max-age=0');
         return $response;
     }

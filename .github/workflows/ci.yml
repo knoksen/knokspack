@@ -58,6 +58,8 @@ jobs:
       - run: python -m unittest discover -s server/jarlhalla-ai/tests -p test_ollama_probe.py -v
       - run: python -m py_compile server/jarlhalla-ai/app.py server/jarlhalla-ai/ollama_probe.py
       - run: bash -n deploy/jarlhalla/bootstrap-admin-ai.sh
+      - name: Offline performance contract tests
+        run: npm run test:performance
 
   php-lint:
     name: PHP lint
@@ -102,6 +104,8 @@ jobs:
           fi
       - name: Run isolated PHP regressions
         run: php tests/php/release_regressions.php
+      - name: Isolated performance inventory fixture
+        run: php tests/php/performance_snapshot.php
 
       - uses: actions/setup-python@v7
         with:
