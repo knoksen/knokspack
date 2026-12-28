@@ -15,13 +15,28 @@ import prepare
 import publish as wp
 
 
-# Exact destinations and statuses remain allowlisted. Round suffixes are
-# presentation metadata, not an instruction to change routing or approval.
+# Exact destinations and statuses remain allowlisted. Round and main-topic
+# suffixes are presentation metadata, not routing or approval instructions.
 NEWS_SECTION = re.compile(
     r"((?:games\.|research\.)?jarlhalla\.com)\s*·\s*(QUEUED|PUBLISHED)"
-    r"(?:\s*—\s*(?:First|Second|Third|Fourth|Fifth|Sixth|Seventh|Eighth|Ninth|Tenth) round)?"
+    r"(?:\s*—\s*(?:(?:First|Second|Third|Fourth|Fifth|Sixth|Seventh|Eighth|Ninth|Tenth) round"
+    r"|(?P<topic>Construction|AI and infrastructure)))?"
 )
 PAGE_NOTE = re.compile(r"^(?:Status \d{2}\.\d{2}\.\d{4}:|Read-only operations check:)")
+DAILY_HEADER = re.compile(
+    r"Daily editorial queue · (?:January|February|March|April|May|June|July|August|"
+    r"September|October|November|December) (?:[1-9]|[12]\d|3[01]), \d{4} \(Europe/Oslo\)"
+)
+DAILY_STATUS = re.compile(
+    r"Status: QUEUED — authorized portal write access unavailable; no publication claimed\. "
+    r"Daily volume: Main (?:[0-9]|10)/10 · Games (?:[0-9]|10)/10 · Research (?:[0-9]|10)/10\."
+)
+GAMES_SECTION_NOTE = re.compile(
+    r"(?:Games daily volume limit reached; no further Games entries today\."
+    r"|No qualifying new main or research story identified\."
+    r"(?: All seven requested public health/HTTPS endpoints returned HTTP \d{3} with the same probe configuration used previously\."
+    r" Main homepage links to Games and Research remain present\.)?)"
+)
 
 
 def split_news(blocks, page_notes=None):
@@ -40,12 +55,25 @@ def split_news(blocks, page_notes=None):
             note_boundary = False
             section = NEWS_SECTION.fullmatch(text)
             wp.require(section, "unknown destination or status")
+            wp.require(not section["topic"] or section[1] == "jarlhalla.com",
+                       "topic suffix outside main destination")
         elif kind == "heading_3":
             wp.require(section and text, "missing section")
             note_boundary = False
             current = dict(target=section[1], status=section[2], title=text, paragraphs=[], sources=[])
             rows.append(current)
         elif kind == "paragraph" and text:
+            if DAILY_HEADER.fullmatch(text) or DAILY_STATUS.fullmatch(text):
+                wp.require(not rows and section is None, "daily metadata inside section")
+                page_notes.append(text)
+                continue
+            if GAMES_SECTION_NOTE.fullmatch(text):
+                wp.require(note_boundary and current and current["target"] == "games.jarlhalla.com",
+                           "unassigned Games section note")
+                page_notes.append(text)
+                current = section = None
+                note_boundary = False
+                continue
             # These observed administrative paragraphs are private review
             # metadata. Never count their links as article source evidence.
             if PAGE_NOTE.match(text):
