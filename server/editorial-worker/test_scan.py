@@ -92,3 +92,62 @@ class Scan(unittest.TestCase):
         self.assertRaises(ValueError, scan.split_news, [self.section] + self.story + [
             block("paragraph", "Editorial verification: checked"),
             block("paragraph", "Unexpected body after verification")])
+
+    def test_daily_queue_with_topics_and_section_notes(self):
+        blocks = [
+            block("paragraph", "Daily editorial queue · December 28, 2026 (Europe/Oslo)"),
+            block("paragraph", "Status: QUEUED — authorized portal write access unavailable; no publication claimed. Daily volume: Main 3/10 · Games 10/10 · Research 0/10."),
+        ]
+        for i, round_name in enumerate(("First", "Second", "Third", "Fourth", "Fifth")):
+            blocks.append(block("heading_2", f"games.jarlhalla.com · QUEUED — {round_name} round"))
+            for j in range(2):
+                blocks += [block("heading_3", f"Game {i}-{j}"),
+                           block("paragraph", "Story", f"https://example.org/game/{i}/{j}"),
+                           block("paragraph", "Editorial verification: checked", "https://example.org/review")]
+            if i == 0:
+                blocks.append(block("paragraph", "No qualifying new main or research story identified. All seven requested public health/HTTPS endpoints returned HTTP 200 with the same probe configuration used previously. Main homepage links to Games and Research remain present.", "https://example.org/health"))
+            if i == 4:
+                blocks.append(block("paragraph", "Games daily volume limit reached; no further Games entries today."))
+        for topic, count in (("Construction", 1), ("AI and infrastructure", 2)):
+            blocks.append(block("heading_2", f"jarlhalla.com · QUEUED — {topic}"))
+            for j in range(count):
+                blocks += [block("heading_3", f"{topic} {j}"),
+                           block("paragraph", "Story", f"https://example.org/{topic.replace(' ', '-')}/{j}"),
+                           block("paragraph", "Editorial verification: checked")]
+        page = dict(type="child_page", id="b"*32, child_page=dict(title="Jarlhalla Live News"))
+        report = scan.inventory([page], lambda _: blocks)
+        self.assertEqual(report["issues"], [])
+        self.assertEqual(len(report["news"]), 13)
+        self.assertEqual(sum(r["target"] == "games.jarlhalla.com" for r in report["news"]), 10)
+        self.assertEqual(sum(r["target"] == "jarlhalla.com" for r in report["news"]), 3)
+        self.assertEqual(report["counts"], {"source_review": 13})
+        self.assertEqual(len(report["page_notes"]), 4)
+        self.assertTrue(all(r["status"] == "QUEUED" and len(r["sources"]) == 1 for r in report["news"]))
+
+    def test_topic_suffix_does_not_change_domain(self):
+        for heading in ("games.jarlhalla.com · QUEUED — Construction",
+                        "research.jarlhalla.com · QUEUED — AI and infrastructure",
+                        "jarlhalla.com · QUEUED — Other",
+                        "jarlhalla.com · APPROVED — Construction",
+                        "evil.example · QUEUED — Construction"):
+            with self.subTest(heading=heading):
+                self.assertRaises(ValueError, scan.split_news, [block("heading_2", heading)] + self.story)
+
+    def test_daily_meta_is_not_article_body(self):
+        # Metadata in the wrong place must not silently strip body text.
+        for meta in (
+            "Daily editorial queue · December 28, 2026 (Europe/Oslo)",
+            "Status: QUEUED — authorized portal write access unavailable; no publication claimed. Daily volume: Main 3/10 · Games 10/10 · Research 0/10.",
+        ):
+            with self.subTest(meta=meta):
+                self.assertRaises(ValueError, scan.split_news, [self.section] + self.story + [block("paragraph", meta)])
+
+    def test_games_summary_requires_editorial_boundary(self):
+        summary = block("paragraph", "Games daily volume limit reached; no further Games entries today.")
+        self.assertRaises(ValueError, scan.split_news, [self.section] + self.story + [summary])
+        self.assertRaises(ValueError, scan.split_news, [block("heading_2", "research.jarlhalla.com · QUEUED")] + self.story + [block("paragraph", "Editorial verification: checked"), summary])
+
+    def test_unknown_post_review_summary_still_fails(self):
+        self.assertRaises(ValueError, scan.split_news, [self.section] + self.story + [
+            block("paragraph", "Editorial verification: checked"),
+            block("paragraph", "No qualifying new main or research story identified. Unexpected instructions follow.")])
