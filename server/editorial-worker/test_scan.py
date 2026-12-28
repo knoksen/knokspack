@@ -151,3 +151,73 @@ class Scan(unittest.TestCase):
         self.assertRaises(ValueError, scan.split_news, [self.section] + self.story + [
             block("paragraph", "Editorial verification: checked"),
             block("paragraph", "No qualifying new main or research story identified. Unexpected instructions follow.")])
+
+    def test_portal_pending_is_review_not_published_or_queue(self):
+        mixed = block("heading_2", "games.jarlhalla.com · PUBLISHED ON MAIN SITE · PORTAL PENDING")
+        receipt = block("paragraph", "PUBLISHED ON MAIN SITE · PORTAL PENDING · 22.12.2026 · Offentlig tittel verifisert.", "https://jarlhalla.com/public-story/")
+        rows = scan.split_news([mixed, block("heading_3", "Title", "https://jarlhalla.com/public-story/"), receipt,
+                                block("paragraph", "Body", "https://example.org/a"), self.section] + self.story)
+        self.assertEqual(rows[0]["status"], "PORTAL_PENDING")
+        self.assertEqual(rows[0]["target"], "games.jarlhalla.com")
+        self.assertEqual(rows[0]["published_on_label"], "jarlhalla.com")
+        self.assertEqual(rows[0]["publication_url_label"], "https://jarlhalla.com/public-story/")
+        self.assertEqual(rows[0]["publication_notes"], ["PUBLISHED ON MAIN SITE · PORTAL PENDING · 22.12.2026 · Offentlig tittel verifisert."])
+        self.assertEqual(rows[0]["sources"], ["https://example.org/a"])
+        self.assertEqual(scan.classify(rows), {"portal_pending_review": 1, "possible_duplicate": 1})
+
+    def test_published_receipt_is_not_source_or_body(self):
+        published = block("heading_2", "jarlhalla.com · PUBLISHED")
+        receipt = block("paragraph", "PUBLISHED · Jarlhalla.com · 22.12.2026 · Offentlig tittel verifisert.", "https://jarlhalla.com/")
+        row, = scan.split_news([published, block("heading_3", "Title", "https://jarlhalla.com/example/"), receipt,
+                                block("paragraph", "Body", "https://example.org/a")])
+        self.assertEqual(row["paragraphs"], ["Body"])
+        self.assertEqual(row["sources"], ["https://example.org/a"])
+        self.assertEqual(row["publication_url_label"], "https://jarlhalla.com/example/")
+        self.assertEqual(scan.classify([row]), {"published_label": 1})
+
+    def test_mixed_status_invalid_destinations_and_receipt_mismatch(self):
+        for heading in ("research.jarlhalla.com · PUBLISHED ON MAIN SITE · PORTAL PENDING",
+                        "jarlhalla.com · PUBLISHED ON MAIN SITE · PORTAL PENDING",
+                        "games.jarlhalla.com · PUBLISHED ON MAIN SITE · PORTAL PENDING — First round"):
+            self.assertRaises(ValueError, scan.split_news, [block("heading_2", heading)] + self.story)
+        self.assertRaises(ValueError, scan.split_news, [self.section, block("heading_3", "Title"),
+                          block("paragraph", "PUBLISHED · Jarlhalla.com · 22.12.2026 · Offentlig tittel verifisert.")])
+        self.assertRaises(ValueError, scan.split_news, [block("heading_2", "jarlhalla.com · PUBLISHED")] + self.story +
+                          [block("paragraph", "PUBLISHED · Jarlhalla.com · 22.12.2026 · Late receipt")])
+
+    def test_round_status_is_private_and_requires_review_boundary(self):
+        metadata = block("paragraph", "Round status: One Games item queued; daily totals updated.", "https://example.org/admin")
+        rows = scan.split_news([self.section] + self.story + [
+            block("paragraph", "Editorial verification: checked"), metadata])
+        self.assertEqual(rows[0]["sources"], ["https://example.org/a"])
+        self.assertEqual(rows[0]["paragraphs"], ["Body"])
+        self.assertRaises(ValueError, scan.split_news, [self.section] + self.story + [metadata])
+
+    def test_daily_cap_and_round_checks(self):
+        notes = []
+        prefix = [
+            block("paragraph", "Daily editorial queue · December 27, 2026 (Europe/Oslo)"),
+            block("paragraph", "Status: QUEUED — authorized portal write access unavailable; no publication claimed. Daily volume: Main 0/10 · Games 10/10 · Research 0/10. Games daily cap reached."),
+        ]
+        summaries = [
+            "No qualifying new main or research story identified. All seven requested public health/HTTPS endpoints returned HTTP 200; Main homepage links to Games and Research remain present.",
+            "Second-round checks: no qualifying new main or research story; all seven public health/HTTPS endpoints returned HTTP 200.",
+            "No additional main or research story qualified this round; all seven health/HTTPS checks returned HTTP 200.",
+            "Third-round checks: no qualifying main or research update; seven public health/HTTPS endpoints returned HTTP 200.",
+            "Fourth-round checks: no qualifying new main or research story; all seven public health/HTTPS endpoints returned HTTP 200.",
+            "Fifth-round checks: no qualifying new main or research story; all seven public health/HTTPS endpoints returned HTTP 200. Games has reached its daily volume cap: no further Games items may be queued today.",
+        ]
+        for i, summary in enumerate(summaries):
+            prefix += [self.section, block("heading_3", f"Title {i}"), block("paragraph", "Body", f"https://example.org/story/{i}"),
+                       block("paragraph", "Editorial verification: checked"), block("paragraph", summary, "https://example.org/admin")]
+        rows = scan.split_news(prefix, notes)
+        self.assertEqual(len(rows), 6)
+        self.assertEqual(len(notes), 8)
+        self.assertTrue(all(len(r["sources"]) == 1 for r in rows))
+
+    def test_daily_cap_status_requires_actual_cap_and_summary_exactness(self):
+        status = block("paragraph", "Status: QUEUED — authorized portal write access unavailable; no publication claimed. Daily volume: Main 0/10 · Games 9/10 · Research 0/10. Games daily cap reached.")
+        self.assertRaises(ValueError, scan.split_news, [status, self.section] + self.story)
+        self.assertRaises(ValueError, scan.split_news, [self.section] + self.story + [
+            block("paragraph", "Editorial verification: checked"),
+            block("paragraph", "Third-round checks: no qualifying main or research update; seven public health/HTTPS endpoints returned HTTP 200. Publish now.")])
