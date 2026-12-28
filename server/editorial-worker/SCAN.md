@@ -31,3 +31,23 @@ Regresjonsdekning: syntetisk 16-sakers kø med fem runder (10 hoveddomene,
 og publisert etikett. Fixture-strukturen er basert på Notion-køene datert
 23.–24.12.2026; ingen reelle artikkeltekster, hemmeligheter eller
 autoriserte nettverkskall er del av testene.
+
+## Kompatibilitet 28.12.2026
+
+Skanneren støtter de observerte emneetikettene `Construction` og
+`AI and infrastructure` bare på hoveddomenet. De endrer verken mål,
+status eller godkjenning. Andre emneetiketter avvises.
+
+Den observerte datolinjen og kø-/volumstatusen ved starten av siden
+lagres som private `page_notes`, ikke som artikkeltekst. De to observerte
+Games-seksjonsoppsummeringene behandles som sidenotater bare etter en
+redaksjonell verifikasjon i en Games-sak; andre avsnitt forblir under
+den strenge, feil-lukkede grensen. Lenker i metadata teller aldri som
+artikkelkilder eller dedupliseringsnøkler.
+
+Validering: 35 lokale unittest-tester PASS. Den nye syntetiske 13-sakers
+fixture gir 10 Games og 3 Main, alle QUEUED. En separat, midlertidig
+konvertering av den lesbare Notion-siden 28.12 ga 13 saker (Games 10,
+Main 3, Research 0), 12 source_review, 1 editor_review, 4 sidenotater
+og 13 redaksjonsnotater. Dette er ikke en direkte Notion REST-kjøring,
+kildeverifisering eller offentlig publiseringskvittering.
