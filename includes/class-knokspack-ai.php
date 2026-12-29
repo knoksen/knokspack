@@ -52,7 +52,10 @@ class Knokspack_AI {
             'methods'             => 'POST',
             'callback'            => array($this, 'generate'),
             'permission_callback' => array($this, 'can_use'),
-            'args'                => $args + array('google_search' => array('type' => 'boolean', 'default' => false)),
+            'args'                => $args + array(
+                'google_search' => array('type' => 'boolean', 'default' => false),
+                'require_jarlhalla' => array('type' => 'boolean', 'default' => false),
+            ),
         ));
         register_rest_route('knokspack/v1', '/ai/image', array(
             'methods'             => 'POST',
@@ -94,6 +97,10 @@ class Knokspack_AI {
             return $prompt;
         }
         $s = self::settings();
+        // A stale tab must never route a Jarlhalla request to another provider.
+        if ($request->get_param('require_jarlhalla') && $s['provider'] !== 'jarlhalla') {
+            return new WP_Error('knokspack_provider_changed', __('The AI provider changed. Reload the assistant and review the provider before sending again.', 'knokspack'), array('status' => 409));
+        }
         if ($s['provider'] === 'jarlhalla') {
             if (!current_user_can('manage_options')) {
                 return new WP_Error('knokspack_local_denied', __('Local AI requires administrator access.', 'knokspack'), array('status' => 403));

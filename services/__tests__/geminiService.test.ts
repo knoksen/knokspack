@@ -16,6 +16,14 @@ describe('geminiService (via WordPress REST)', () => {
     delete (window as any).knokspackData;
   });
 
+  it.each([true, '1', false, ''] as const)('pins the displayed Jarlhalla provider for flag %s', async flag => {
+    window.knokspackData.usesLocalAI = flag;
+    (global.fetch as jest.Mock).mockReturnValue(okJson({ text: 'OK' }));
+    await generateContentStream('Topic', 'Blog Post', 'Professional', false);
+    const body = JSON.parse((global.fetch as jest.Mock).mock.calls[0][1].body);
+    expect(body.require_jarlhalla).toBe(flag === true || flag === '1');
+  });
+
   it('never sends an API key from the browser', async () => {
     (global.fetch as jest.Mock).mockReturnValue(okJson({ text: '<p>Hello</p>' }));
     await generateContentStream('Topic', 'Blog Post', 'Professional' as any, false);

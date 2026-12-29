@@ -3,7 +3,7 @@
 // never reaches the browser.
 import type { ContentType, Tone } from '../types';
 import { PLUGIN_GUIDELINES_CONTEXT } from '../constants';
-import { apiFetch } from './wpApi';
+import { apiFetch, wpData } from './wpApi';
 
 const PROMPT_TEMPLATES: Record<string, string> = {
     'Blog Post': 'You are a professional blog writer. Your tone should be {TONE}. Write a high-quality, engaging, and well-structured blog post based on the following topic. Format the output in simple HTML tags like <p>, <h1>, <h2>, <ul>, and <li>. Do not include <html>, <head>, or <body> tags.',
@@ -75,9 +75,11 @@ export const generateContentStream = async (
     tone: Tone,
     useGoogleSearch: boolean,
 ): Promise<AsyncIterable<{ text: string; sources?: Source[] }>> => {
+    const local = wpData()?.usesLocalAI;
     const fullPrompt = await buildPrompt(prompt, contentType, tone);
     const result = await apiFetch<GenerateResponse>('ai/generate', {
         prompt: fullPrompt,
+        require_jarlhalla: local === true || local === '1',
         google_search: useGoogleSearch && contentType in PROMPT_TEMPLATES,
     });
     return (async function* () {

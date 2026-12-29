@@ -18,7 +18,7 @@ function esc_url_raw($url) { return $url; }
 function add_action(...$args) {}
 function __($message, $domain) { return $message; }
 function wp_parse_args($args, $defaults) { return $args + $defaults; }
-function get_option($name, $default) { return ['provider' => 'jarlhalla', 'api_key' => 'ignored']; }
+function get_option($name, $default) { return ['provider' => $GLOBALS['fixture_provider'] ?? 'jarlhalla', 'base_url' => 'https://example.invalid', 'api_key' => 'ignored']; }
 function current_user_can($cap) { return $GLOBALS['admin']; }
 function is_wp_error($value) { return $value instanceof WP_Error; }
 if (!function_exists('mb_strlen')) {
@@ -30,7 +30,7 @@ class WP_Error {
 }
 class WP_REST_Request {
     public $search = false;
-    public function get_param($key) { return $key === 'prompt' ? ' hello ' : $this->search; }
+    public function get_param($key) { if ($key === 'require_jarlhalla') { return true; } return $key === 'prompt' ? ' hello ' : $this->search; }
 }
 function verify_local($ok) {
     if (!$ok) { throw new RuntimeException('Local provider check failed'); }
@@ -69,4 +69,8 @@ $reply = '<p></p>';
 verify_local($ai->generate($request)->code === 'knokspack_local_empty');
 $reply = 'OK';
 verify_local($ai->generate($request) === ['text' => 'OK'] && $calls === 5);
+foreach (['openai', 'gemini'] as $fixture_provider) {
+    verify_local($ai->generate($request)->code === 'knokspack_provider_changed');
+}
+verify_local($calls === 5);
 echo "PASS\n";
