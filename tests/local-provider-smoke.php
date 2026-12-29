@@ -5,6 +5,13 @@ if (PHP_SAPI !== 'cli' || defined('ABSPATH')) {
 }
 define('ABSPATH', __DIR__);
 define('KNOKSPACK_BASENAME', 'knokspack/knokspack.php');
+// Check the formatting policy in isolation. WordPress supplies the parser in integration tests.
+function wp_kses($text, $tags) {
+    verify_local(isset($tags['p'], $tags['strong'], $tags['li']));
+    verify_local(!isset($tags['img']) && !isset($tags['iframe']) && !array_filter($tags));
+    return $text;
+}
+function wp_strip_all_tags($text) { return strip_tags($text); }
 function add_filter(...$args) {}
 function sanitize_text_field($text) { return trim($text); }
 function esc_url_raw($url) { return $url; }
@@ -58,6 +65,8 @@ verify_local($calls === 0);
 foreach ([' ', new WP_Error('private'), []] as $reply) {
     verify_local($ai->generate($request)->code === 'knokspack_local_failed');
 }
+$reply = '<p></p>';
+verify_local($ai->generate($request)->code === 'knokspack_local_empty');
 $reply = 'OK';
-verify_local($ai->generate($request) === ['text' => 'OK'] && $calls === 4);
+verify_local($ai->generate($request) === ['text' => 'OK'] && $calls === 5);
 echo "PASS\n";

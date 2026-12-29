@@ -105,7 +105,15 @@ class Knokspack_AI {
             if (!is_string($reply) || trim($reply) === '') {
                 return new WP_Error('knokspack_local_failed', __('Local AI returned no usable text.', 'knokspack'), array('status' => 502));
             }
-            return array('text' => $reply);
+            // The assistant renders and copies formatted HTML. Keep text markup only.
+            $tags = array('p', 'br', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'ul', 'ol', 'li',
+                'strong', 'b', 'em', 'i', 'blockquote', 'pre', 'code', 'hr', 'table',
+                'thead', 'tbody', 'tr', 'th', 'td');
+            $text = wp_kses($reply, array_fill_keys($tags, array()));
+            if (trim(wp_strip_all_tags($text)) === '') {
+                return new WP_Error('knokspack_local_empty', __('Local AI returned no displayable text.', 'knokspack'), array('status' => 502));
+            }
+            return array('text' => $text);
         }
         $text = $s['provider'] === 'openai'
             ? $this->openai_text($s, $prompt)
