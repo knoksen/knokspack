@@ -1,6 +1,6 @@
 
 import React from 'react';
-import type { Feature, SubscriptionPlan, ContentType, Tone, PlanName, Integration, FirewallRule, BlockedIP, ActivityLogEntry, Company, Invoice, SharedPost, VideoData, ActivityFeedItem, PricingPack, PromotionCampaign, Testimonial, PortfolioItem, ScanResult, ScanHistory, Backup, SearchAnalyticsQuery, PluginOrTheme, TeamMember, CampaignPerformanceDataPoint } from './types';
+import type { Feature, SubscriptionPlan, ContentType, Tone, PlanName, Integration, FirewallRule, BlockedIP, ActivityLogEntry, Company, Invoice, SharedPost, VideoData, ActivityFeedItem, PricingPack, PromotionCampaign, Testimonial, PortfolioItem, ScanResult, ScanHistory, SearchAnalyticsQuery, PluginOrTheme, TeamMember, CampaignPerformanceDataPoint } from './types';
 
 export const GUEST_NAV_LINKS = [
   { name: 'Security', href: '#/security' },
@@ -539,13 +539,6 @@ export const MOCK_SCAN_HISTORY: ScanHistory[] = [
     { id: 'hist1', date: '2024-05-21 10:00', threatsFound: 3, status: 'Completed' },
     { id: 'hist2', date: '2024-05-20 10:00', threatsFound: 0, status: 'Completed' },
     { id: 'hist3', date: '2024-05-19 10:00', threatsFound: 0, status: 'Completed' },
-];
-
-export const MOCK_BACKUPS: Backup[] = [
-    { id: 'bkp1', date: '2024-05-21 04:00', type: 'Full Site', size: '1.2 GB', status: 'Completed' },
-    { id: 'bkp2', date: '2024-05-20 04:00', type: 'Full Site', size: '1.2 GB', status: 'Completed' },
-    { id: 'bkp3', date: '2024-05-19 04:00', type: 'Full Site', size: '1.1 GB', status: 'Completed' },
-    { id: 'bkp4', date: '2024-05-18 11:30', type: 'Database Only', size: '45 MB', status: 'Completed' },
 ];
 
 export const MOCK_SEARCH_ANALYTICS: SearchAnalyticsQuery[] = [
