@@ -31,6 +31,9 @@ class Knokspack_AI {
 
     public static function is_configured() {
         $s = self::settings();
+        if ($s['provider'] === 'jarlhalla') {
+            return function_exists('jh_local_ai_generate');
+        }
         if ($s['provider'] === 'openai') {
             // Local servers such as Ollama need no key, only a URL.
             return $s['base_url'] !== '';
@@ -91,6 +94,19 @@ class Knokspack_AI {
             return $prompt;
         }
         $s = self::settings();
+        if ($s['provider'] === 'jarlhalla') {
+            if (!current_user_can('manage_options')) {
+                return new WP_Error('knokspack_local_denied', __('Local AI requires administrator access.', 'knokspack'), array('status' => 403));
+            }
+            if ($request->get_param('google_search')) {
+                return new WP_Error('knokspack_local_search', __('Disable Google Search to use local AI.', 'knokspack'), array('status' => 400));
+            }
+            $reply = jh_local_ai_generate('chat', $prompt);
+            if (!is_string($reply) || trim($reply) === '') {
+                return new WP_Error('knokspack_local_failed', __('Local AI returned no usable text.', 'knokspack'), array('status' => 502));
+            }
+            return array('text' => $reply);
+        }
         $text = $s['provider'] === 'openai'
             ? $this->openai_text($s, $prompt)
             : $this->gemini_text($s, $prompt, (bool) $request->get_param('google_search'));
