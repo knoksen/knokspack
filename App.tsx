@@ -65,6 +65,7 @@ function App(): React.ReactNode {
             <Route path="/ai-assistant" element={<AIAssistantPage />} />
             <Route path="/jarlhalla-ai" element={<JarlhallaAIPage />} />
             <Route path="/integrations" element={<IntegrationsPage />} />
+            <Route path="/automation" element={<IntegrationsPage />} />
             <Route 
               path="/security" 
               element={

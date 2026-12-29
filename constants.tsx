@@ -18,7 +18,7 @@ export const GUEST_NAV_LINKS = [
   { name: 'Pricing', href: '#/pricing' },
   { name: 'AI Assistant', href: '#/ai-assistant' },
   { name: 'Wireframe', href: '#/wireframe' },
-  { name: 'Integrations', href: '#/integrations' },
+  { name: 'Automation Hub', href: '#/integrations' },
 ];
 
 export const FOOTER_PLATFORM_LINKS = [
@@ -27,7 +27,7 @@ export const FOOTER_PLATFORM_LINKS = [
     { name: 'Performance', href: '#/performance' },
     { name: 'Backups', href: '#/backup' },
     { name: 'Analytics', href: '#/analytics' },
-    { name: 'Integrations', href: '#/integrations' },
+    { name: 'Automation Hub', href: '#/integrations' },
     { name: 'Pricing', href: '#/pricing' },
 ];
 
@@ -49,7 +49,7 @@ export const USER_NAV_LINKS = [
     { name: 'Dashboard', href: '#/dashboard' },
     { name: 'Operations', href: '#/operations' },
     { name: 'AI Assistant', href: '#/ai-assistant' },
-    { name: 'Integrations', href: '#/integrations' },
+    { name: 'Automation Hub', href: '#/integrations' },
     { name: 'Pricing', href: '#/pricing' },
 ];
 
