@@ -148,7 +148,7 @@ class Knokspack_Admin {
     public function sanitize_ai($input) {
         $old = get_option(Knokspack_AI::OPTION, array());
         $out = array(
-            'provider' => in_array($input['provider'] ?? '', array('gemini', 'openai'), true) ? $input['provider'] : 'gemini',
+            'provider' => in_array($input['provider'] ?? '', array('gemini', 'openai', 'jarlhalla'), true) ? $input['provider'] : 'gemini',
             'model'    => sanitize_text_field($input['model'] ?? ''),
             'base_url' => esc_url_raw($input['base_url'] ?? ''),
             'api_key'  => $old['api_key'] ?? '',
@@ -207,6 +207,7 @@ class Knokspack_Admin {
                         <td>
                             <select id="kp-provider" name="<?php echo esc_attr(Knokspack_AI::OPTION); ?>[provider]">
                                 <option value="gemini" <?php selected($ai['provider'], 'gemini'); ?>>Google Gemini</option>
+                                <option value="jarlhalla" <?php selected($ai['provider'], 'jarlhalla'); ?>><?php esc_html_e('Jarlhalla Local AI (admin text only, uses the installed integration)', 'knokspack'); ?></option>
                                 <option value="openai" <?php selected($ai['provider'], 'openai'); ?>><?php esc_html_e('OpenAI-compatible (OpenAI, Jarlhalla AI server, Ollama…)', 'knokspack'); ?></option>
                             </select>
                         </td>
