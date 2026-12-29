@@ -35,7 +35,7 @@ export type OperationsSnapshot = {
         latestCompletedDbTime: string | null;
     };
     analytics: { trackingConfigured: boolean };
-    ai: { provider: 'openai' | 'gemini' | 'other'; configured: boolean };
+    ai: { provider: 'openai' | 'gemini' | 'jarlhalla' | 'other'; configured: boolean };
 };
 
 const invalid = (): never => { throw new Error('Unsupported or incomplete operations snapshot. Check the installed plugin version.'); };
@@ -105,7 +105,7 @@ export function parseOperationsSnapshot(input: unknown): OperationsSnapshot {
             latestCompletedDbTime: latest,
         },
         analytics: { trackingConfigured: asBoolean(analytics.trackingConfigured) },
-        ai: { provider: asEnum(ai.provider, ['openai', 'gemini', 'other'] as const), configured: asBoolean(ai.configured) },
+        ai: { provider: asEnum(ai.provider, ['openai', 'gemini', 'jarlhalla', 'other'] as const), configured: asBoolean(ai.configured) },
     };
 }
 
