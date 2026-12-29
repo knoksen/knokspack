@@ -11,6 +11,7 @@
     "test:ai-connector": "node --experimental-strip-types --test tests/node/jarlhalla-ai-check.test.mjs",
     "test:automation": "node --experimental-strip-types --test tests/node/automation.test.mjs",
     "test:operations": "node --experimental-strip-types --test tests/node/operations.test.mjs",
+    "test:performance": "node --experimental-strip-types --test tests/node/performance.test.mjs",
     "test:watch": "jest --watch",
     "test:coverage": "jest --coverage",
     "package": "npm run build && python scripts/package.py"

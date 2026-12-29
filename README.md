@@ -143,6 +143,10 @@ Optional analytics defaults off and requires per-visitor opt-in even on existing
 Feature descriptions above are product goals, not module readiness guarantees. See [remediation evidence](docs/audit/REMEDIATION.md) and the [module matrix](docs/audit/MODULE_MATRIX.md) before release.
 
 
+### Performance Intelligence
+
+The performance dashboard shows a bounded, administrator-only configuration and cache snapshot and supports local Lighthouse JSON imports. See [Performance Intelligence](docs/PERFORMANCE_INTELLIGENCE.md). It does not change optimization settings or automatically run external audits.
+
 ### Operations Center
 
 From the authenticated WordPress admin dashboard, choose **Operations Center**. Its read-only `GET /knokspack/v1/operations` route requires `manage_options` and the normal WordPress REST nonce for cookie-authenticated users. It exposes a versioned snapshot of 13 built-in module files, five known table lookups and three plugin-owned Cron hooks, plus security/backup initialization and analytics/AI configuration. Table presence is not schema validation; a scheduled timestamp is not execution evidence; a completed backup record is not archive verification or restore readiness. AI readiness is configuration only, with no external requests.

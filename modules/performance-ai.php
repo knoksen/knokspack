@@ -4,39 +4,60 @@
  */
 defined('ABSPATH') || exit;
 
-function knokspack_performance_snapshot(): array {
-    $settings = (array) get_option('knokspack_performance_settings', []);
-    $flags = array_intersect_key(
-        wp_parse_args($settings, Knokspack_Settings_Defaults::performance()),
-        array_flip(['enable_cache', 'enable_cdn', 'defer_js', 'enable_lazy_load'])
-    );
+/**
+ * Read a fixed cache directory only. A missing/inaccessible directory is unknown,
+ * not an observed empty cache. A capped or interrupted scan is a lower bound.
+ */
+function knokspack_performance_cache_inventory(): array {
     $directory = WP_CONTENT_DIR . '/cache/knokspack';
     $files = $bytes = $scanned = 0;
-    $complete = true;
-    if (is_dir($directory) && is_readable($directory) && !is_link($directory)) {
+    $complete = false;
+    $state = 'unavailable';
+    // Do not traverse a symlink at either cache path component.
+    if (!is_link(dirname($directory)) && !is_link($directory) && is_dir($directory) && is_readable($directory)) {
         try {
-            foreach (new FilesystemIterator($directory) as $entry) {
+            $iterator = new FilesystemIterator($directory);
+            $state = 'observed';
+            $complete = true;
+            foreach ($iterator as $entry) {
                 if (++$scanned > 10000) {
                     $complete = false;
                     break;
                 }
                 if (!$entry->isLink() && $entry->isFile() && $entry->getExtension() === 'html') {
+                    $size = $entry->getSize();
+                    if ($size === false || $size < 0 || $size > 9007199254740991 - $bytes) {
+                        $complete = false;
+                        continue;
+                    }
                     ++$files;
-                    $bytes += $entry->getSize();
+                    $bytes += $size;
                 }
             }
         } catch (RuntimeException $error) {
             $complete = false;
         }
-    } elseif (file_exists($directory) || is_link($directory)) {
-        $complete = false;
     }
+    return ['files' => $files, 'bytes' => $bytes, 'complete' => $complete, 'directory_state' => $state];
+}
+
+function knokspack_performance_snapshot(): array {
+    $settings = wp_parse_args(
+        (array) get_option('knokspack_performance_settings', []),
+        Knokspack_Settings_Defaults::performance()
+    );
+    $flags = array_intersect_key($settings, array_flip(['enable_cache', 'enable_cdn', 'defer_js', 'enable_lazy_load']));
+    $expiry = (int) $settings['cache_expiry'];
     return [
         'settings' => array_map('boolval', $flags),
-        'knokspack_page_cache' => ['files' => $files, 'bytes' => $bytes, 'complete' => $complete],
+        'knokspack_page_cache' => knokspack_performance_cache_inventory(),
         'page_cache_dropin_present' => is_file(WP_CONTENT_DIR . '/advanced-cache.php'),
         'external_object_cache_active' => (bool) wp_using_ext_object_cache(),
-        'media_editor_supports_webp' => wp_image_editor_supports(['mime_type' => 'image/webp']),
+        'media_editor_supports_webp' => (bool) wp_image_editor_supports(['mime_type' => 'image/webp']),
+        'performance_module_loaded' => class_exists('Knokspack_Performance', false),
+        'wp_cache_constant_enabled' => defined('WP_CACHE') && (bool) WP_CACHE,
+        'cdn_url_configured' => !empty($settings['cdn_url']),
+        'cache_expiry_seconds' => $expiry >= 0 && $expiry <= 9007199254740991 ? $expiry : null,
     ];
 }
 
