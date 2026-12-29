@@ -7,7 +7,8 @@ declare global {
             nonce: string;
             pluginUrl: string;
             version: string;
-            aiConfigured: boolean;
+            aiConfigured: boolean | '1' | '';
+            usesLocalAI?: boolean | '1' | '';
             settingsUrl: string;
             user: { id: number; name: string; email: string };
         }

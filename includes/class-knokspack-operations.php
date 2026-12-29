@@ -134,7 +134,7 @@ final class Knokspack_Operations {
             ) + self::backup_record($tables),
             'analytics' => array('trackingConfigured' => !empty($stats_settings['enable_tracking'])),
             'ai' => array(
-                'provider' => in_array($provider, array('openai', 'gemini'), true) ? $provider : 'other',
+                'provider' => in_array($provider, array('openai', 'gemini', 'jarlhalla'), true) ? $provider : 'other',
                 'configured' => Knokspack_AI::is_configured(),
             ),
         );

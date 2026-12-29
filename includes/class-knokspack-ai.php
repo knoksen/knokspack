@@ -31,6 +31,9 @@ class Knokspack_AI {
 
     public static function is_configured() {
         $s = self::settings();
+        if ($s['provider'] === 'jarlhalla') {
+            return function_exists('jh_local_ai_generate');
+        }
         if ($s['provider'] === 'openai') {
             // Local servers such as Ollama need no key, only a URL.
             return $s['base_url'] !== '';
@@ -49,7 +52,10 @@ class Knokspack_AI {
             'methods'             => 'POST',
             'callback'            => array($this, 'generate'),
             'permission_callback' => array($this, 'can_use'),
-            'args'                => $args + array('google_search' => array('type' => 'boolean', 'default' => false)),
+            'args'                => $args + array(
+                'google_search' => array('type' => 'boolean', 'default' => false),
+                'require_jarlhalla' => array('type' => 'boolean', 'default' => false),
+            ),
         ));
         register_rest_route('knokspack/v1', '/ai/image', array(
             'methods'             => 'POST',
@@ -91,6 +97,31 @@ class Knokspack_AI {
             return $prompt;
         }
         $s = self::settings();
+        // A stale tab must never route a Jarlhalla request to another provider.
+        if ($request->get_param('require_jarlhalla') && $s['provider'] !== 'jarlhalla') {
+            return new WP_Error('knokspack_provider_changed', __('The AI provider changed. Reload the assistant and review the provider before sending again.', 'knokspack'), array('status' => 409));
+        }
+        if ($s['provider'] === 'jarlhalla') {
+            if (!current_user_can('manage_options')) {
+                return new WP_Error('knokspack_local_denied', __('Local AI requires administrator access.', 'knokspack'), array('status' => 403));
+            }
+            if ($request->get_param('google_search')) {
+                return new WP_Error('knokspack_local_search', __('Disable Google Search to use local AI.', 'knokspack'), array('status' => 400));
+            }
+            $reply = jh_local_ai_generate('chat', $prompt);
+            if (!is_string($reply) || trim($reply) === '') {
+                return new WP_Error('knokspack_local_failed', __('Local AI returned no usable text.', 'knokspack'), array('status' => 502));
+            }
+            // The assistant renders and copies formatted HTML. Keep text markup only.
+            $tags = array('p', 'br', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'ul', 'ol', 'li',
+                'strong', 'b', 'em', 'i', 'blockquote', 'pre', 'code', 'hr', 'table',
+                'thead', 'tbody', 'tr', 'th', 'td');
+            $text = wp_kses($reply, array_fill_keys($tags, array()));
+            if (trim(wp_strip_all_tags($text)) === '') {
+                return new WP_Error('knokspack_local_empty', __('Local AI returned no displayable text.', 'knokspack'), array('status' => 502));
+            }
+            return array('text' => $text);
+        }
         $text = $s['provider'] === 'openai'
             ? $this->openai_text($s, $prompt)
             : $this->gemini_text($s, $prompt, (bool) $request->get_param('google_search'));

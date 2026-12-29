@@ -276,3 +276,13 @@ test('CLI rejects oversize, malformed and missing files without leaking paths or
         assert.doesNotMatch(missing.stderr, /fixture-private/);
     } finally { rmSync(dir, { recursive: true, force: true }); }
 });
+
+test('Jarlhalla Local AI retains its identity and configuration on export and import', () => {
+    for (const configured of [true, false]) {
+        const ai = { provider: 'jarlhalla', configured };
+        const [before, after] = pair();
+        const snapshot = parseOperationsSnapshot({ ...after, ai });
+        assert.deepEqual(parseOperationsFile(serializeOperationsSnapshot(snapshot)).ai, ai);
+        assert.equal(compareOperations(before, snapshot).changes.some(change => change.id === 'ai:provider'), true);
+    }
+});

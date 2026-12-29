@@ -205,7 +205,7 @@ const OperationsPage: React.FC = () => {
                                 </div>
                                 <div className="border border-gray-200 rounded-lg p-4">
                                     <h3 className="font-bold">AI provider</h3>
-                                    <p className="mt-2 text-sm">{snapshot.ai.provider === 'openai' ? 'OpenAI-compatible / local AI' : snapshot.ai.provider === 'gemini' ? 'Gemini' : 'Other'} · Configured: {yesNo(snapshot.ai.configured)}</p>
+                                    <p className="mt-2 text-sm">{snapshot.ai.provider === 'jarlhalla' ? 'Jarlhalla Local AI' : snapshot.ai.provider === 'openai' ? 'OpenAI-compatible / local AI' : snapshot.ai.provider === 'gemini' ? 'Gemini' : 'Other'} · Configured: {yesNo(snapshot.ai.configured)}</p>
                                     <p className="mt-2 text-sm text-knokspack-gray">No requests were sent to the provider. Connectivity and generation remain untested.</p>
                                     {settingsUrl && <a href={settingsUrl} className={`${linkClass} inline-block mt-3`}>Open settings</a>}
                                 </div>
