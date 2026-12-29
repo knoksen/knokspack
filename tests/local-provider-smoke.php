@@ -4,6 +4,10 @@ if (PHP_SAPI !== 'cli' || defined('ABSPATH')) {
     exit(1);
 }
 define('ABSPATH', __DIR__);
+define('KNOKSPACK_BASENAME', 'knokspack/knokspack.php');
+function add_filter(...$args) {}
+function sanitize_text_field($text) { return trim($text); }
+function esc_url_raw($url) { return $url; }
 function add_action(...$args) {}
 function __($message, $domain) { return $message; }
 function wp_parse_args($args, $defaults) { return $args + $defaults; }
@@ -25,6 +29,12 @@ function verify_local($ok) {
     if (!$ok) { throw new RuntimeException('Local provider check failed'); }
 }
 require dirname(__DIR__) . '/includes/class-knokspack-ai.php';
+require dirname(__DIR__) . '/includes/class-knokspack-admin.php';
+$settings = new Knokspack_Admin();
+foreach (['openai', 'gemini', 'jarlhalla'] as $provider) {
+    $saved = $settings->sanitize_ai(['provider' => $provider, 'api_key' => '']);
+    verify_local($saved['provider'] === $provider && $saved['api_key'] === 'ignored');
+}
 $ai = new Knokspack_AI();
 $request = new WP_REST_Request();
 verify_local(!$ai::is_configured());
