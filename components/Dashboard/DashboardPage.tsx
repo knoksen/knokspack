@@ -111,7 +111,7 @@ const DashboardPage: React.FC = () => {
                 {sec && sec.active !== true && <p role="status" className="mb-8 rounded-lg bg-amber-50 p-4 text-amber-900">{sec.active === false ? 'The security module is not active.' : 'The server has not reported its security module status.'} Scan is unavailable until the backend confirms the module is active.</p>}
                 {overview && !overview.ai.configured && wpData() && (
                     <p className="mb-8 rounded-lg bg-yellow-50 p-4 text-yellow-900">
-                        {overview.ai.provider === 'openai' ? 'The OpenAI-compatible AI assistant needs a base URL and, if required by the server, an API key.' : 'The AI assistant needs provider configuration.'} <a className="underline" href={wpData()!.settingsUrl}>Open Knokspack settings</a>.
+                        {String(overview.ai.provider) === 'jarlhalla' ? 'The Jarlhalla Local AI integration is unavailable. Check that it is active.' : overview.ai.provider === 'openai' ? 'The OpenAI-compatible AI assistant needs a base URL and, if required by the server, an API key.' : 'The AI assistant needs provider configuration.'} <a className="underline" href={wpData()!.settingsUrl}>Open Knokspack settings</a>.
                     </p>
                 )}
                 {scan && (
