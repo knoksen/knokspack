@@ -39,6 +39,27 @@ describe('AIAssistantPage', () => {
     );
   };
 
+  it.each([true, false, '1', ''] as const)('limits local AI to text and respects configured=%s', configured => {
+    const original = window.knokspackData;
+    try {
+      window.knokspackData = { ...original, usesLocalAI: typeof configured === 'string' ? '1' : true, aiConfigured: configured, settingsUrl: '/settings' };
+      renderWithContext(<AIAssistantPage />);
+      expect(screen.getByRole('status')).toHaveTextContent('Jarlhalla Local AI');
+      expect(screen.queryByText('Enable Google Search')).toBeNull();
+      expect(screen.queryByText('Image')).toBeNull();
+      fireEvent.change(screen.getByLabelText(/what do you want to create/i), { target: { value: 'Sample' } });
+      const button = screen.getByRole('button', { name: /generate content/i });
+      if (configured) {
+        expect(button).toBeEnabled();
+      } else {
+        expect(button).toBeDisabled();
+        expect(screen.getByText('Review settings')).toHaveAttribute('href', '/settings');
+      }
+    } finally {
+      window.knokspackData = original;
+    }
+  });
+
   it('renders the component correctly', () => {
     renderWithContext(<AIAssistantPage />);
     

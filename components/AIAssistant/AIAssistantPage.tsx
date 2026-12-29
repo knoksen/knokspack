@@ -40,6 +40,10 @@ const DownloadIcon: React.FC<{className?: string}> = ({className}) => (
 
 const AIAssistantPage: React.FC = () => {
     const { user, isAuthenticated, openAuthModal } = useContext(UserContext);
+    const wp = typeof window === 'undefined' ? undefined : window.knokspackData;
+    // wp_localize_script converts top-level boolean values to '1' or ''.
+    const local = wp?.usesLocalAI === true || wp?.usesLocalAI === '1';
+    const localUnavailable = local && wp?.aiConfigured !== true && wp?.aiConfigured !== '1';
     const permissions = user ? SUBSCRIPTION_LIMITS[user.subscriptionPlan] : SUBSCRIPTION_LIMITS['Free'];
     
     const [prompt, setPrompt] = useState('');
@@ -106,6 +110,7 @@ ${changelog || '= 1.0.0 =\n* Initial release.'}
 
     const handleGenerate = useCallback(async () => {
         if (!prompt || isLoading) return;
+        if (localUnavailable) return;
         if (!isAuthenticated) {
             openAuthModal('login');
             return;
@@ -148,7 +153,7 @@ ${changelog || '= 1.0.0 =\n* Initial release.'}
         } finally {
             setIsLoading(false);
         }
-    }, [prompt, isLoading, contentType, tone, useGoogleSearch, isAuthenticated, openAuthModal, isContentTypeAllowed, permissions.canUseGoogleSearch, readmeData, isReadmeGenerator, isImageGenerator]);
+    }, [localUnavailable, prompt, isLoading, contentType, tone, useGoogleSearch, isAuthenticated, openAuthModal, isContentTypeAllowed, permissions.canUseGoogleSearch, readmeData, isReadmeGenerator, isImageGenerator]);
 
     const examplePrompts = isGuidelineQA 
     ? ["What are the rules about external links?", "Can I use trialware in my plugin?", "What license should my plugin use?"]
@@ -240,10 +245,17 @@ ${changelog || '= 1.0.0 =\n* Initial release.'}
                     <div className="bg-white p-6 md:p-8 rounded-lg shadow-lg">
                         <div className="space-y-6">
                             <h1 className="text-3xl font-bold text-knokspack-dark">AI Assistant</h1>
+                            {local && (
+                                <p role="status" className="text-sm text-knokspack-dark">
+                                    {localUnavailable ? (
+                                        <>Jarlhalla Local AI is unavailable. <a className="underline" href={wp?.settingsUrl}>Review settings</a></>
+                                    ) : 'Jarlhalla Local AI · Text only. Google Search and image generation are unavailable.'}
+                                </p>
+                            )}
                             <RadioGroup
                                 label="Content Type"
                                 name="contentType"
-                                options={CONTENT_TYPE_OPTIONS}
+                                options={local ? CONTENT_TYPE_OPTIONS.filter(option => option !== 'Image') : CONTENT_TYPE_OPTIONS}
                                 selectedValue={contentType}
                                 onChange={(value) => setContentType(value as ContentType)}
                                 disabledOptions={disabledContentTypes}
@@ -303,7 +315,7 @@ ${changelog || '= 1.0.0 =\n* Initial release.'}
                             
                            {isReadmeGenerator && <ReadmeForm data={readmeData} onDataChange={handleReadmeDataChange} />}
 
-                            {!isGuidelineQA && !isReadmeGenerator && !isReadmeQA && !isImageGenerator && (
+                            {!isGuidelineQA && !isReadmeGenerator && !isReadmeQA && !isImageGenerator && !local && (
                                 <ToggleSwitch
                                     label="Enable Google Search"
                                     enabled={useGoogleSearch}
@@ -313,7 +325,7 @@ ${changelog || '= 1.0.0 =\n* Initial release.'}
                             )}
 
                             <div>
-                                <Button onClick={handleGenerate} variant="primary" disabled={isLoading || !prompt || !isContentTypeAllowed} fullWidth>
+                                <Button onClick={handleGenerate} variant="primary" disabled={localUnavailable || isLoading || !prompt || !isContentTypeAllowed} fullWidth>
                                     {isLoading ? <LoadingSpinner /> : (isReadmeGenerator ? 'Generate Readme File' : isImageGenerator ? 'Generate Image' : 'Generate Content')}
                                 </Button>
                             </div>

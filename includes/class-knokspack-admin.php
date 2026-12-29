@@ -98,6 +98,7 @@ class Knokspack_Admin {
             'nonce'        => wp_create_nonce('wp_rest'),
             'pluginUrl'    => KNOKSPACK_URL,
             'version'      => KNOKSPACK_VERSION,
+            'usesLocalAI'  => Knokspack_AI::settings()['provider'] === 'jarlhalla',
             'aiConfigured' => Knokspack_AI::is_configured(),
             'settingsUrl'  => admin_url('admin.php?page=' . self::SETTINGS_SLUG),
             'user'         => array(
