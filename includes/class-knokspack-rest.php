@@ -77,9 +77,14 @@ class Knokspack_REST {
         $scan_time = (int) get_option('knokspack_last_scan_time', 0);
 
         $backups = array();
+        $history_available = false;
         $backups_table = $wpdb->prefix . 'knokspack_backups';
         if ($this->table_exists($backups_table)) {
-            $backups = $wpdb->get_results("SELECT type, size, status, created_at FROM {$backups_table} ORDER BY created_at DESC LIMIT 5", ARRAY_A);
+            $backups = $wpdb->get_results("SELECT type, size, status, created_at FROM {$backups_table} ORDER BY created_at DESC, id DESC LIMIT 5", ARRAY_A);
+            $history_available = is_array($backups) && empty($wpdb->last_error);
+            if (!$history_available) {
+                $backups = array();
+            }
         }
 
         $activity = array();
@@ -104,6 +109,7 @@ class Knokspack_REST {
                 'changed'    => count((array) ($scan['file_changes'] ?? array())),
             ),
             'backups'  => $backups,
+            'backupHistoryAvailable' => $history_available,
             'activity' => array_map(function ($row) {
                 $row['details'] = json_decode((string) $row['details'], true);
                 return $row;

@@ -103,7 +103,7 @@ const DashboardPage: React.FC = () => {
                     <OverviewCard title="Blocked IPs" value={sec?.active === true ? String(sec.blockedIps) : '—'} link="/security" icon={<ShieldIcon />} />
                     <OverviewCard title="Page views (30 d)" value={overview ? n(overview.stats.views30) : '…'} link="/analytics" icon={<ChartBarIcon />} />
                     <OverviewCard title="Visitors (30 d)" value={overview ? n(overview.stats.visitors30) : '…'} link="/analytics" icon={<ChartBarIcon />} />
-                    <OverviewCard title="Last backup" value={!overview ? '…' : lastBackup ? new Date(lastBackup.created_at.replace(' ', 'T')).toLocaleDateString() : 'No completed record'} link="/backup" icon={<ArchiveBoxIcon />} />
+                    <OverviewCard title="Completed backup (latest 5 records)" value={!overview ? '…' : overview.backupHistoryAvailable !== true ? 'Unavailable' : lastBackup ? lastBackup.created_at.slice(0, 10) : 'None in recent records'} link="/backup" icon={<ArchiveBoxIcon />} />
                     <OverviewCard title="AI assistant" value={!overview ? '…' : overview.ai.configured ? 'Configured' : 'Set up'} link="/ai-assistant" icon={<ZapIcon />} />
                     <OverviewCard title="Search" value="REST" link="/search" icon={<SearchIcon />} />
                 </div>

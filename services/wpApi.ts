@@ -22,7 +22,8 @@ export type SecurityOverview = {
 export type Overview = {
     stats: { views30: number; visitors30: number };
     security: SecurityOverview;
-    backups: { type: string; size: number; status: string; created_at: string }[];
+    backupHistoryAvailable?: boolean;
+    backups: { type: string; size: number | string; status: string; created_at: string }[];
     activity: { action: string; details: Record<string, string> | null; created_at: string }[];
     ai: { configured: boolean; provider?: string };
 };
