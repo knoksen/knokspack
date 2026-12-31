@@ -20,7 +20,7 @@ export type SecurityOverview = {
 };
 
 export type Overview = {
-    stats: { views30: number; visitors30: number };
+    stats: { views30: number | null; visitors30: number | null; visitorDays30?: number | null; source?: string };
     security: SecurityOverview;
     backupHistoryAvailable?: boolean;
     backups: { type: string; size: number | string; status: string; created_at: string }[];
