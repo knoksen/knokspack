@@ -83,7 +83,7 @@ const DashboardPage: React.FC = () => {
     const sec = overview?.security;
     const securityValue = sec ? scanStatus(sec) : error ? 'Unavailable' : '…';
     const lastBackup = overview?.backups.find(b => b.status === 'completed');
-    const n = (v: number) => v >= 10000 ? `${Math.round(v / 1000)}k` : v.toLocaleString();
+    const n = (v: number | null | undefined) => typeof v === 'number' && Number.isSafeInteger(v) && v >= 0 ? v.toLocaleString() : 'Unavailable';
 
     return (
         <div className="py-20 md:py-24 bg-knokspack-light-gray">
@@ -101,8 +101,8 @@ const DashboardPage: React.FC = () => {
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-6 mb-12">
                     <OverviewCard title="Security" value={securityValue} link="/security" icon={<ShieldIcon />} />
                     <OverviewCard title="Blocked IPs" value={sec?.active === true ? String(sec.blockedIps) : '—'} link="/security" icon={<ShieldIcon />} />
-                    <OverviewCard title="Page views (30 d)" value={overview ? n(overview.stats.views30) : '…'} link="/analytics" icon={<ChartBarIcon />} />
-                    <OverviewCard title="Visitors (30 d)" value={overview ? n(overview.stats.visitors30) : '…'} link="/analytics" icon={<ChartBarIcon />} />
+                    <OverviewCard title="Recorded views (30 d)" value={overview ? (overview.stats.source === 'knokspack_analytics' ? n(overview.stats.views30) : 'Unavailable') : '…'} link="/analytics" icon={<ChartBarIcon />} />
+                    <OverviewCard title="Visitor-days (30 d)" value={overview ? n(overview.stats.visitorDays30) : '…'} link="/analytics" icon={<ChartBarIcon />} />
                     <OverviewCard title="Completed backup (latest 5 records)" value={!overview ? '…' : overview.backupHistoryAvailable !== true ? 'Unavailable' : lastBackup ? lastBackup.created_at.slice(0, 10) : 'None in recent records'} link="/backup" icon={<ArchiveBoxIcon />} />
                     <OverviewCard title="AI assistant" value={!overview ? '…' : overview.ai.configured ? 'Configured' : 'Set up'} link="/ai-assistant" icon={<ZapIcon />} />
                     <OverviewCard title="Search" value="REST" link="/search" icon={<SearchIcon />} />
