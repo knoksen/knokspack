@@ -39,6 +39,9 @@ jobs:
       - name: Test operations snapshot contract without services
         run: npm run test:operations
 
+      - name: Test recorded analytics contract
+        run: node --experimental-strip-types --test tests/node/analytics.test.mjs
+
       - name: Run tests
         run: npm test -- --runInBand
 

@@ -1,217 +1,114 @@
-
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import Button from '../Button';
-import type { AnalyticsDataPoint, TopContent, TopReferrer } from '../../types';
-import { EyeIcon, UsersIcon, ClockIcon, ChartBarIcon, GlobeAltIcon } from '../../constants';
+import { EyeIcon, UsersIcon, ClockIcon, ChartBarIcon } from '../../constants';
+import { apiFetch, wpData } from '../../services/wpApi';
+import { analyticsCsv, parseAnalytics, type AnalyticsDays, type AnalyticsRanking, type AnalyticsSnapshot } from '../../services/analytics';
 
-// MOCK DATA
-const MOCK_ANALYTICS_DATA: AnalyticsDataPoint[] = Array.from({ length: 30 }, (_, i) => {
-    const date = new Date();
-    date.setDate(date.getDate() - (29 - i));
-    return {
-        date: date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }),
-        views: Math.floor(Math.random() * (1500 - 300 + 1) + 300),
-    };
-});
-
-const MOCK_TOP_CONTENT: TopContent[] = [
-    { id: '1', title: 'The Ultimate Guide to WordPress Security', url: '/blog/wordpress-security', views: 2450 },
-    { id: '2', title: 'Our New AI Assistant Feature', url: '/features/ai-assistant', views: 1890 },
-    { id: '3', title: 'Performance Tuning for High Traffic Sites', url: '/blog/performance-tuning', views: 1520 },
-    { id: '4', title: 'Home Page', url: '/', views: 1280 },
-    { id: '5', title: 'Pricing Plans', url: '/pricing', views: 980 },
-];
-
-const MOCK_TOP_REFERRERS: TopReferrer[] = [
-    { id: '1', domain: 'google.com', views: 3200 },
-    { id: '2', domain: 'twitter.com', views: 1540 },
-    { id: '3', domain: 'github.com', views: 890 },
-    { id: '4', domain: 'dev.to', views: 650 },
-    { id: '5', domain: 'Direct Traffic', views: 2100 },
-];
-
-const StatCard: React.FC<{ title: string; value: string; icon: React.ReactNode }> = ({ title, value, icon }) => (
+const fmt = (n: number | null) => n === null ? 'Unavailable' : n.toLocaleString();
+const StatCard: React.FC<{title: string; value: string; icon: React.ReactNode}> = ({ title, value, icon }) => (
     <div className="stats-card flex items-center gap-4">
-        <div className="text-knokspack-primary bg-knokspack-primary-light p-3 rounded-full">
-            {icon}
-        </div>
-        <div>
-            <h3>{title}</h3>
-            <div className="stats-value">{value}</div>
-        </div>
+        <div className="text-knokspack-primary bg-knokspack-primary-light p-3 rounded-full">{icon}</div>
+        <div><h3>{title}</h3><div className="stats-value">{value}</div></div>
+    </div>
+);
+const Ranking: React.FC<{title: string; rows: AnalyticsRanking[]}> = ({title, rows}) => (
+    <div className="top-pages">
+        <h2>{title}</h2>
+        {!rows.length ? <p>No recorded data.</p> : <table className="w-full">
+            <thead><tr><th className="text-left">Source</th><th className="text-right">Recorded views</th></tr></thead>
+            <tbody>{rows.map((r, i) => <tr key={i}>
+                <td className="py-2 break-words">{r.label}</td>
+                <td className="text-right py-2 font-semibold">{fmt(r.views)}</td>
+            </tr>)}</tbody>
+        </table>}
     </div>
 );
 
-const AnalyticsChart: React.FC<{ data: AnalyticsDataPoint[] }> = ({ data }) => {
-    const maxViews = Math.max(...data.map(d => d.views), 0);
-    return (
-        <div className="chart-container">
-            <div className="w-full h-full relative">
-                {/* Y-Axis lines and labels */}
-                {[...Array(5)].map((_, i) => (
-                    <div key={i} className="absolute w-full" style={{ bottom: `${(i / 4) * 100}%` }}>
-                        <div className="flex items-center">
-                            <span className="text-xs text-gray-400 pr-2">{Math.round((maxViews / 4) * i)}</span>
-                            <div className="flex-1 border-t border-gray-200 border-dashed"></div>
-                        </div>
-                    </div>
-                ))}
-                {/* Bars */}
-                <div className="w-full h-full flex items-end justify-between gap-1 absolute bottom-0">
-                    {data.map((d, i) => (
-                        <div key={i} className="flex-1 flex flex-col items-center">
-                            <div
-                                className="w-full bg-knokspack-primary hover:bg-blue-600 rounded-t-sm"
-                                style={{ height: `${(d.views / maxViews) * 100}%` }}
-                                title={`${d.date}: ${d.views} views`}
-                            />
-                            <span className="text-xs text-gray-400 mt-1 transform rotate-45">{ (i % 3 === 0) ? d.date : ''}</span>
-                        </div>
-                    ))}
-                </div>
-            </div>
-        </div>
-    );
-};
-
-
 const AnalyticsDashboardPage: React.FC = () => {
-    const [dateRange, setDateRange] = useState('Last 30 days');
-    const [isDateRangeOpen, setIsDateRangeOpen] = useState(false);
-    const [isLoading, setIsLoading] = useState(false);
-
-    const handleExport = () => {
-        const headers = "date,views\n";
-        const csvContent = MOCK_ANALYTICS_DATA.map(d => `${d.date},${d.views}`).join('\n');
-        const blob = new Blob([headers + csvContent], { type: 'text/csv;charset=utf-8;' });
-        const link = document.createElement('a');
-        if (link.download !== undefined) {
-            const url = URL.createObjectURL(blob);
-            link.setAttribute('href', url);
-            link.setAttribute('download', 'analytics-export.csv');
-            link.style.visibility = 'hidden';
-            document.body.appendChild(link);
-            link.click();
-            document.body.removeChild(link);
-        }
+    const [days, setDays] = useState<AnalyticsDays>(30);
+    const [revision, setRevision] = useState(0);
+    const [result, setResult] = useState<{days: AnalyticsDays; revision: number; data: AnalyticsSnapshot | null; error: string} | null>(null);
+    useEffect(() => {
+        let cancelled = false;
+        apiFetch<unknown>('analytics?days=' + days)
+            .then(raw => parseAnalytics(raw, days))
+            .then(data => { if (!cancelled) setResult({days, revision, data, error: ''}); })
+            .catch(() => { if (!cancelled) setResult({days, revision, data: null, error: 'Recorded analytics could not be loaded or verified. Check the plugin version and tracking configuration.'}); });
+        return () => { cancelled = true; };
+    }, [days, revision]);
+    const current = result?.days === days && result.revision === revision ? result : null;
+    const data = current?.data ?? null;
+    const maxViews = Math.max(1, ...(data?.daily.map(p => p.views) ?? []));
+    const exportCsv = () => {
+        if (!data || data.status !== 'recorded') return;
+        const url = URL.createObjectURL(new Blob([analyticsCsv(data)], {type: 'text/csv;charset=utf-8'}));
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'knokspack-recorded-analytics-' + data.periodStart + '.csv';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
     };
-
     return (
-        <div className="knokspack-analytics">
-            {isLoading && (
-                <div className="loading-overlay">
-                    <div className="spinner"></div>
-                </div>
-            )}
+        <div className="py-20 md:py-24 bg-knokspack-light-gray">
             <div className="container mx-auto px-4 sm:px-6 lg:px-8">
-                <div className="flex flex-col md:flex-row justify-between md:items-center mb-8">
-                    <div className="mb-6 md:mb-0">
-                        <h1 className="text-4xl md:text-5xl font-extrabold text-knokspack-dark">
-                            Analytics
-                        </h1>
-                        <p className="mt-2 text-lg text-knokspack-gray">
-                            Your website's performance at a glance.
-                        </p>
-                    </div>
-                    <div className="flex items-center gap-2">
-                        <div className="period-selector relative">
-                            <Button variant="outline" onClick={() => setIsDateRangeOpen(!isDateRangeOpen)}>{dateRange}</Button>
-                             {isDateRangeOpen && (
-                                <div className="absolute right-0 mt-2 w-48 bg-white rounded-md shadow-lg py-1 z-10">
-                                    {['Last 7 days', 'Last 30 days', 'Last 90 days'].map(range => (
-                                        <button 
-                                            key={range}
-                                            onClick={() => { setDateRange(range); setIsDateRangeOpen(false); }}
-                                            className="block w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-100"
-                                        >
-                                            {range}
-                                        </button>
-                                    ))}
-                                </div>
-                            )}
-                        </div>
-                        <Button variant="primary" onClick={handleExport}>Export CSV</Button>
-                    </div>
-                </div>
-
-                {/* Stats Cards */}
-                <div className="stats-overview">
-                    <StatCard title="Total Views" value="48,291" icon={<EyeIcon />} />
-                    <StatCard title="Unique Visitors" value="32,812" icon={<UsersIcon />} />
-                    <StatCard title="Bounce Rate" value="42.5%" icon={<ChartBarIcon />} />
-                    <StatCard title="Avg. Session" value="2m 15s" icon={<ClockIcon />} />
-                </div>
-                
-                {/* Main Chart */}
-                <div className="chart-grid">
+                <div className="flex flex-wrap items-end justify-between gap-4 mb-8">
                     <div>
-                        <h2 className="text-2xl font-bold text-knokspack-dark mb-4">Traffic Trend</h2>
-                        <AnalyticsChart data={MOCK_ANALYTICS_DATA} />
+                        <h1 className="text-4xl md:text-5xl font-extrabold text-knokspack-dark">Analytics</h1>
+                        <p className="mt-2 text-lg text-knokspack-gray">Recorded WordPress traffic, not estimated total traffic.</p>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                        <label htmlFor="analytics-period" className="sr-only">Period</label>
+                        <select id="analytics-period" className="rounded border border-gray-300 bg-white p-2"
+                            value={days} onChange={e => setDays(Number(e.target.value) as AnalyticsDays)}>
+                            <option value="7">Last 7 calendar days</option>
+                            <option value="30">Last 30 calendar days</option>
+                            <option value="90">Last 90 calendar days</option>
+                        </select>
+                        <Button variant="outline" onClick={() => setRevision(r => r + 1)}>Refresh</Button>
+                        <Button variant="primary" onClick={exportCsv} disabled={data?.status !== 'recorded'}>Export CSV</Button>
                     </div>
                 </div>
-
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-10">
-                    {/* Top Content */}
-                    <div className="top-pages">
-                        <h2>Top Content</h2>
-                        <table className="w-full">
-                            <thead>
-                                <tr>
-                                    <th className="text-left">Page</th>
-                                    <th className="text-right">Views</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {MOCK_TOP_CONTENT.map(content => (
-                                    <tr key={content.id}>
-                                        <td className="py-2">
-                                            <div className="truncate">
-                                                <p className="font-semibold text-knokspack-dark truncate" title={content.title}>{content.title}</p>
-                                                <p className="text-sm text-knokspack-gray truncate">{content.url}</p>
-                                            </div>
-                                        </td>
-                                        <td className="text-right py-2">
-                                            <p className="font-bold text-knokspack-dark">{content.views.toLocaleString()}</p>
-                                            <p className="text-sm text-gray-500">views</p>
-                                        </td>
-                                    </tr>
-                                ))}
-                            </tbody>
-                        </table>
+                {!current && <p role="status" className="rounded-lg bg-white p-4 mb-6">Loading recorded analytics…</p>}
+                {current?.error && <p role="alert" className="rounded-lg bg-red-50 text-red-800 p-4 mb-6">{current.error}</p>}
+                {data && <>
+                    <div className="rounded-lg bg-white p-4 mb-6 text-sm text-knokspack-gray">
+                        <p><strong>Source:</strong> KnoksPack's consent-based WordPress analytics table.</p>
+                        <p><strong>Window:</strong> {data.periodStart} – {data.periodEnd} (database time; today may be partial).</p>
+                        <p><strong>Fetched:</strong> {new Date(data.generatedAt).toLocaleString()}. Observed record dates: {data.daily.length} of {days}.</p>
+                        <p><strong>Collection:</strong> {data.collectionConfigured ? 'Configured for page-view tracking with consent; coverage is not guaranteed.' : 'Not configured for page-view tracking.'} {wpData() && <a href={wpData()!.settingsUrl} className="underline">Settings</a>}</p>
+                        <p>Cached requests, excluded traffic and visitors without consent may be absent. Missing dates are not proven zero-traffic days. Visitor-days are summed daily identifier counts, not unique people over the period.</p>
                     </div>
-                     {/* Top Referrers */}
-                     <div className="top-pages">
-                        <h2>Top Referrers</h2>
-                        <table className="w-full">
-                            <thead>
-                                <tr>
-                                    <th className="text-left">Source</th>
-                                    <th className="text-right">Views</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {MOCK_TOP_REFERRERS.map(referrer => (
-                                    <tr key={referrer.id}>
-                                        <td className="py-2">
-                                            <div className="flex items-center gap-3">
-                                                <GlobeAltIcon />
-                                                <p className="font-semibold text-knokspack-dark">{referrer.domain}</p>
-                                            </div>
-                                        </td>
-                                        <td className="text-right py-2">
-                                            <p className="font-bold text-knokspack-dark">{referrer.views.toLocaleString()}</p>
-                                            <p className="text-sm text-gray-500">views</p>
-                                        </td>
-                                    </tr>
-                                ))}
-                            </tbody>
-                        </table>
+                    {data.status === 'no_records' && <p role="status" className="rounded-lg bg-amber-50 text-amber-900 p-4 mb-6">No recorded page views in this window. This does not establish that the site had no visitors.</p>}
+                    <div className="stats-overview">
+                        <StatCard title="Recorded page views" value={fmt(data.views)} icon={<EyeIcon />} />
+                        <StatCard title="Visitor-days" value={fmt(data.visitorDays)} icon={<UsersIcon />} />
+                        <StatCard title="Bounce rate" value="Not measured" icon={<ChartBarIcon />} />
+                        <StatCard title="Average session" value="Not measured" icon={<ClockIcon />} />
                     </div>
-                </div>
-
+                    {data.identifiedViews < data.views && <p className="text-sm text-knokspack-gray mb-6">Visitor identifiers are available for {fmt(data.identifiedViews)} of {fmt(data.views)} recorded views.</p>}
+                    <div className="bg-white rounded-lg shadow-md p-6 my-8">
+                        <h2 className="text-2xl font-bold text-knokspack-dark mb-4">Daily recorded traffic</h2>
+                        {data.daily.length === 0 ? <p>No recorded dates.</p> :
+                            <div className="overflow-x-auto"><table className="w-full text-sm">
+                                <thead><tr><th className="text-left">Date</th><th className="text-left">Recorded views</th><th className="text-right">Visitor-days</th></tr></thead>
+                                <tbody>{data.daily.map(p => <tr key={p.date} className="border-t border-gray-100">
+                                    <td className="py-2 pr-3 whitespace-nowrap">{p.date}</td>
+                                    <td className="py-2 pr-3">
+                                        <div className="flex items-center gap-2"><div className="bg-knokspack-primary h-3 rounded" aria-hidden="true" style={{width: (p.views / maxViews * 75) + '%'}}/><span>{fmt(p.views)}</span></div>
+                                    </td>
+                                    <td className="text-right py-2">{fmt(p.visitorDays)}</td>
+                                </tr>)}</tbody>
+                            </table></div>}
+                    </div>
+                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-10">
+                        <Ranking title="Top recorded content" rows={data.topPages}/>
+                        <Ranking title="Top referring hosts" rows={data.topReferrers}/>
+                    </div>
+                </>}
             </div>
         </div>
     );
 };
-
 export default AnalyticsDashboardPage;

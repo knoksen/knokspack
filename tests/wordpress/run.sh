@@ -87,6 +87,8 @@ status="$(request --silent --output "$SANDBOX/rejected.json" --write-out '%{http
 status="$(request --silent --output "$SANDBOX/guest-backup.json" --write-out '%{http_code}'   --data-urlencode action=knokspack_restore_backup "$endpoint")"
 [[ "$status" == 400 ]]
 echo "PASS: real HTTP consent grant/withdrawal, collection gate, cross-origin rejection and guest restore denial"
+# Synthetic records are restricted to this disposable integration database.
+export TEST_ANALYTICS_DATE="$(wp eval 'global $wpdb; $day = $wpdb->get_var("SELECT DATE_SUB(CURDATE(), INTERVAL 2 DAY)"); foreach (array(str_repeat("a", 32), str_repeat("a", 32), "") as $id) { if ($wpdb->insert($wpdb->prefix . "knokspack_analytics", array("page_id" => 0, "url" => "/fixture-private-path?secret=fixture-query-secret", "visitor_id" => $id, "referrer" => "https://ref.example.invalid/fixture-private-path?secret=fixture-query-secret", "created_at" => $day . " 12:00:00")) !== 1) { throw new RuntimeException("Could not seed analytics fixture"); } } echo $day;')"
 node "$REPO/tests/wordpress/authenticated.mjs"
 wp eval 'global $wpdb; if ((int) $wpdb->get_var("SELECT COUNT(*) FROM {$wpdb->prefix}knokspack_analytics_events") !== 1) { throw new RuntimeException("Unexpected event rows after consent withdrawal"); }'
 wp plugin deactivate knokspack
