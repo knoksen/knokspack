@@ -12,6 +12,8 @@ const transports = new Map([
     ['/wp-admin/tools.php?page=knokspack-database-inventory', (options) => fetch('https://127.0.0.1:8092/wp-admin/tools.php?page=knokspack-database-inventory', options)],
     ['/index.php?rest_route=/knokspack/v1/performance', (options) => fetch('https://127.0.0.1:8092/index.php?rest_route=/knokspack/v1/performance', options)],
     ['/index.php?rest_route=/knokspack/v1/operations', (options) => fetch('https://127.0.0.1:8092/index.php?rest_route=/knokspack/v1/operations', options)],
+    ['/index.php?rest_route=/knokspack/v1/analytics&days=7', (options) => fetch('https://127.0.0.1:8092/index.php?rest_route=/knokspack/v1/analytics&days=7', options)],
+    ['/index.php?rest_route=/knokspack/v1/analytics&days=8', (options) => fetch('https://127.0.0.1:8092/index.php?rest_route=/knokspack/v1/analytics&days=8', options)],
     ['/index.php?rest_route=/knokspack/v1/overview', (options) => fetch('https://127.0.0.1:8092/index.php?rest_route=/knokspack/v1/overview', options)],
     ['/index.php?rest_route=/knokspack/v1/ai/status', (options) => fetch('https://127.0.0.1:8092/index.php?rest_route=/knokspack/v1/ai/status', options)],
 ]);
@@ -93,6 +95,8 @@ await assert.rejects(() => guest.request('//example.invalid/'), /Only explicitly
 assert.equal((await guest.ajax('knokspack_integration_session')).status, 400, 'Guest cannot obtain authenticated fixture nonces');
 assert.equal((await guest.operations()).status, 401, 'Guest cannot read operations data');
 assert.equal((await guest.performance()).status, 401, 'Guest cannot read performance diagnostics');
+const analyticsRoute = '/index.php?rest_route=/knokspack/v1/analytics&days=7';
+assert.equal((await guest.request(analyticsRoute)).status, 401, 'Guest cannot read recorded analytics');
 
 const admin = new Session();
 const administrator = await admin.login('integration_admin', process.env.TEST_ADMIN_PASSWORD);
@@ -129,18 +133,37 @@ assert.equal(Object.hasOwn(performance.knokspack_page_cache, 'path'), false);
 assert.equal((await admin.performance()).status, 401, 'Admin cookie alone cannot read performance diagnostics');
 assert.equal((await admin.performance('invalid-fixture-nonce')).status, 403, 'Bad nonce cannot read performance diagnostics');
 assert.equal(Object.hasOwn(bootstrap, 'api_key'), false, 'Admin bootstrap must not expose an API key');
+const analyticsResponse = await admin.request(analyticsRoute, { nonce: bootstrap.nonce });
+assert.equal(analyticsResponse.status, 200, 'Administrator with nonce can read recorded analytics');
+assert.match(analyticsResponse.headers.get('cache-control') ?? '', /no-store/i);
+const analytics = await analyticsResponse.json();
+assert.equal(analytics.source, 'knokspack_analytics');
+assert.equal(analytics.schemaVersion, 1);
+assert.equal(analytics.status, 'recorded');
+assert.equal(analytics.days, 7);
+assert.equal(analytics.daily.reduce((sum, p) => sum + p.views, 0), analytics.views);
+const fixtureDay = process.env.TEST_ANALYTICS_DATE;
+assert.match(fixtureDay ?? '', /^\d{4}-\d{2}-\d{2}$/);
+assert.deepEqual(analytics.daily.find(p => p.date === fixtureDay), {date: fixtureDay, views: 3, visitorDays: 1}, 'Two matching identifiers plus one blank identifier give three views and one visitor-day');
+assert.ok(analytics.topReferrers.some(r => r.label === 'ref.example.invalid' && r.views === 3));
+assert.doesNotMatch(JSON.stringify(analytics), /fixture-query-secret|fixture-private-path|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/);
+assert.equal((await admin.request(analyticsRoute)).status, 401);
+assert.equal((await admin.request(analyticsRoute, {nonce: 'invalid-fixture-nonce'})).status, 403);
+assert.equal((await admin.request('/index.php?rest_route=/knokspack/v1/analytics&days=8', {nonce: bootstrap.nonce})).status, 400);
 
 const subscriber = new Session();
 const reader = await subscriber.login('integration_subscriber', process.env.TEST_SUBSCRIBER_PASSWORD);
 assert.equal((await subscriber.overview(reader.rest)).status, 403, 'Subscriber cookie and valid nonce cannot elevate privileges');
 assert.equal((await subscriber.operations(reader.rest)).status, 403, 'Subscriber cannot read operations data');
 assert.equal((await subscriber.performance(reader.rest)).status, 403, 'Subscriber cannot read performance diagnostics');
+assert.equal((await subscriber.request(analyticsRoute, {nonce: reader.rest})).status, 403, 'Subscriber cannot read analytics');
 
 const editor = new Session();
 const writer = await editor.login('integration_editor', process.env.TEST_EDITOR_PASSWORD);
 assert.equal((await editor.overview(writer.rest)).status, 403, 'Editor cannot read administrative overview');
 assert.equal((await editor.operations(writer.rest)).status, 403, 'Editor cannot read operations data');
 assert.equal((await editor.performance(writer.rest)).status, 403, 'Editor cannot read performance diagnostics');
+assert.equal((await editor.request(analyticsRoute, {nonce: writer.rest})).status, 403, 'Editor cannot read analytics');
 const aiStatus = await editor.request('/index.php?rest_route=/knokspack/v1/ai/status', { nonce: writer.rest });
 assert.equal(aiStatus.status, 200, 'Editor can read authorized AI readiness');
 assert.equal((await aiStatus.json()).configured, false, 'No provider credential is configured or used');
